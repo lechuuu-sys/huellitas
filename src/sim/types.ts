@@ -71,6 +71,8 @@ export interface RoomConfig {
   rug: string;
   /** Objetos colocados en puntos de anclaje (editor de decoración, fase 3). */
   placed: { item: string; anchor: string; rot: number }[];
+  lampOn: boolean;
+  curtainClosed: boolean;
 }
 
 export interface DailyRewards {

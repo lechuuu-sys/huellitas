@@ -225,8 +225,13 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
       {/* collar e identificación */}
       {name !== undefined && (
         <group>
-          <mesh position={[0, L + 0.36, 0.2]} rotation={[1.25, 0, 0]}><torusGeometry args={[cat ? 0.28 : 0.3, 0.035, 8, 26]} /><Mat c={tagColor!} rough={0.5} /></mesh>
-          <NameTag name={name} shape={cat ? 'fish' : 'bone'} color={tagColor!} width={0.36} position={[0, L + 0.15, cat ? 0.47 : 0.5]} rotation={[-0.25, 0, 0]} />
+          {/* Collar ancho que rodea el cuello por fuera del pelo, con hebilla y la placa colgando de él */}
+          <group position={[0, L + 0.375, 0.135]} rotation={[Math.PI / 2 + 0.55, 0, 0]}>
+            <mesh scale={[bw * 1.02, 1, 1.7]} castShadow><torusGeometry args={[0.35, 0.045, 10, 32]} /><Mat c={tagColor!} rough={0.45} /></mesh>
+            <mesh position={[0, 0.37, 0]} scale={[1, 0.6, 1.6]}><boxGeometry args={[0.11, 0.06, 0.07]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
+          </group>
+          <mesh position={[0, L + 0.14, cat ? 0.47 : 0.5]}><torusGeometry args={[0.035, 0.01, 6, 12]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
+          <NameTag name={name} shape={cat ? 'fish' : 'bone'} color={tagColor!} width={0.36} position={[0, L + 0.04, cat ? 0.5 : 0.53]} rotation={[-0.15, 0, 0]} />
         </group>
       )}
     </group>

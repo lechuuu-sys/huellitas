@@ -71,13 +71,15 @@ function World({ species, shadowSize }: { species: Species; shadowSize: number }
   const last = useRef('');
   useFrame((_, dt) => {
     const day = daylight();
-    const sleeping = useGame.getState().save.activePet?.sleeping ?? false;
+    const gs = useGame.getState().save;
+    const sleeping = gs.activePet?.sleeping ?? false;
+    const curtain = gs.room.curtainClosed ? 0.5 : 1; // con la cortina echada entra menos luz
     const k = 1 - Math.exp(-2 * dt);
-    hemi.current.intensity += ((0.28 + 0.62 * day) * (sleeping ? 0.75 : 1) - hemi.current.intensity) * k;
-    sun.current.intensity += (0.12 + 1.5 * day - sun.current.intensity) * k;
+    hemi.current.intensity += ((0.28 + 0.62 * day * (0.6 + 0.4 * curtain)) * (sleeping ? 0.75 : 1) - hemi.current.intensity) * k;
+    sun.current.intensity += ((0.12 + 1.5 * day) * curtain - sun.current.intensity) * k;
     const dusk = Math.sin(day * Math.PI); // máximo en amanecer/atardecer
     sun.current.color.copy(tmp.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.8));
-    if (lamp.current) lamp.current.intensity += ((1 - day) * (sleeping ? 2.2 : 9) - lamp.current.intensity) * k;
+    if (lamp.current) lamp.current.intensity += ((gs.room.lampOn ? (1 - day * 0.75) * (sleeping ? 2.2 : 9) : 0) - lamp.current.intensity) * (1 - Math.exp(-8 * dt));
     if (sky.current) sky.current.color.copy(tmp.copy(SKY_NIGHT).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.45));
     const mode = day < 0.35 ? 'night' : 'day';
     if (mode !== last.current) { last.current = mode; document.body.dataset.time = mode; }

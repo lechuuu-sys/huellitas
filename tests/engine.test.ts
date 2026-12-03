@@ -5,7 +5,7 @@ import {
 } from '../src/sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
 import type { SaveGame, Species } from '../src/sim/types';
-import { buy, equip, equippedValue, ITEMS, TREATS_PER_DAY, useConsumable } from '../src/sim/shop';
+import { buy, equip, equippedValue, ITEMS, ownedToys, TREATS_PER_DAY, useConsumable } from '../src/sim/shop';
 
 // Reloj simulado: lunes 5 de enero de 2026, 10:00 hora local.
 const T0 = new Date(2026, 0, 5, 10, 0, 0).getTime();
@@ -429,9 +429,21 @@ describe('tienda e inventario', () => {
     s.equipped = { wall: 'wall-2', aqua: 'aqua-1', bed: 'bed-0' };
     s.consumables = { treat: 3.7, falso: 9, flavor: -2 };
     const clean = sanitizeSave(s, T0);
-    expect(clean.inventory).toEqual(['wall-1', 'aqua-1']);
+    expect(clean.inventory).toEqual(['wall-1']);
     expect(clean.equipped).toEqual({ bed: 'bed-0' }); // wall-2 no comprado; aqua incompatible
     expect(clean.consumables).toEqual({ treat: 3 });
+  });
+
+  it('los juguetes comprados se quedan en la estancia y los premios por especie funcionan', () => {
+    const s = newGame('dog');
+    expect(buy(s, 'toy-stick').ok).toBe(true);
+    expect(buy(s, 'toy-stick')).toEqual({ ok: false, reason: 'owned' });
+    expect(buy(s, 'toy-mouse')).toEqual({ ok: false, reason: 'incompatible' });
+    expect(ownedToys(s).map((i) => i.id)).toEqual(['toy-stick']);
+    buy(s, 'treat-bone');
+    expect(useConsumable(s, 'treat-bone', T0).ok).toBe(true);
+    expect(buy(s, 'treat-fish')).toEqual({ ok: false, reason: 'incompatible' });
+    expect(sanitizeSave(s, T0).inventory).toEqual(['toy-stick']);
   });
 
   it('todos los precios son enteros no negativos y los alimentos básicos son gratis', () => {

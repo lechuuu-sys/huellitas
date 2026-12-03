@@ -29,11 +29,13 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Mascota dirigible: tocar el suelo o un objeto la envía allí | ✅ | Ventana (se asoma), planta (olfatea), pelota (juega, tres carreras), cama, cuadro, lámpara, cuencos; gato: rascador y arenero; loro: perchas, rama, gimnasio y bañera; pez: nada al punto tocado del acuario |
 | Cámara que sigue suavemente a la mascota | ✅ | |
 | Caca y pis aleatorios, limpiables con un toque | ✅ | Perro: en el suelo; gato: siempre en su arenero; loro: excrementos bajo su percha; pez: residuos en el fondo (también se retiran con «Limpiar»). Sin recoger restan higiene; recogerlos la sube y da recompensa (3 al día) |
+| Lámpara que se enciende y apaga, cortinas que se abren y cierran | ✅ | Cambian la iluminación de la estancia |
+| Movimiento y paseo autónomo | 🟡 | Acelera, frena y gira en curva; recorre toda la estancia encadenando puntos y visita por su cuenta ventana, planta, juguetes y cama. Sigue sin esquivar muebles |
 | Adelantar el sueño | ✅ | Botón visible mientras duerme: despierta con el descanso lleno; no acelera el crecimiento |
 | Varias partidas («Mis mascotas») | ✅ | Hasta 8 partidas independientes, una mascota activa en cada una; botón 🏠 para volver al inicio y adoptar desde cero |
-| Alimentación | 🟡 | Botón → la mascota va al comedero y come. Falta: elegir alimento, abrir envase, arrastrar, limpiar recipientes, favoritos |
-| Aseo | 🟡 | Botón → animación con espuma (perro), cepillado con brillos (gato), pulverización (loro), limpieza (pez). Falta la mecánica por gestos paso a paso |
-| Juego | 🟡 | Perro/gato persiguen la pelota; loro va a su zona de juegos; pez cruza el arco. Faltan minijuegos y entrenamiento |
+| Alimentación | 🟡 | Comida básica con botón o tocando el cuenco. Premios y menús comprados aparecen en un tercer plato y la mascota va a comérselos. Falta: abrir envases, arrastrar, limpiar recipientes, favoritos |
+| Aseo | 🟡 | Perro y gato: baño por gestos arrastrando jabón, manguera y secador sobre la mascota, con espuma, agua y aire visibles. Loro (pulverización) y pez (limpieza) siguen con botón. Faltan toalla y cepillo |
+| Juego | 🟡 | Juguetes comprados que se quedan en la estancia: palo (lo recoge, lo pasea y lo trae), cuerda, peluche, ratón, varita con pluma y escalera. Perro/gato persiguen la pelota; loro va a su zona de juegos; pez cruza el arco. Faltan minijuegos y entrenamiento |
 | Descanso y día-noche | 🟡 | Luz, cielo y lámpara cambian con la hora; duerme en su cama. Falta apagar luces manualmente y sonido ambiente |
 | Sonidos | 🟡 | Sintetizados. Falta música y ambiente |
 
@@ -72,5 +74,6 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 - Los modelos son provisionales. Rediseñados con proporciones «chibi» (cabeza grande, ojos con doble brillo, mejillas, sonrisa), pero siguen siendo procedurales.
 - La mascota no esquiva muebles al caminar; el pez puede atravesar plantas.
 - Los iconos de la interfaz son emoji del sistema (varían entre dispositivos).
+- El suelo es ahora una tarima generada por código (lamas, juntas y veta), sin imágenes externas.
 - El paquete JavaScript pesa 1,25 MB (348 kB comprimido); falta la carga diferida.
 - En vertical el diorama se ve pequeño.

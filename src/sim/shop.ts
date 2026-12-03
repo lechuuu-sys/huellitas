@@ -20,6 +20,8 @@ export interface Item {
   /** Equipable: ocupa una ranura y se ve en la estancia. Consumible: se gasta al usarlo. */
   slot?: Slot;
   consumable?: 'treat' | 'flavor' | 'care';
+  /** Juguete que se queda en la estancia y con el que la mascota interactúa. */
+  play?: 'stick' | 'rope' | 'plush' | 'mouse' | 'wand' | 'ladder';
   /** Color (#rrggbb), nombre de adorno, o 'default' para el aspecto original. */
   value: string;
   icon: string;
@@ -35,13 +37,27 @@ const colors = (slot: Slot, category: Category, price: number, species: Species[
 };
 
 // ── Consumibles ──
-add({ id: 'treat', name: 'Premio especial', desc: 'Un capricho de vez en cuando. No sustituye a su comida.', category: 'treats', price: P.treat, species: ALL, consumable: 'treat', value: '', icon: '🍪' });
-add({ id: 'flavor', name: 'Menú de otro sabor', desc: 'Una comida completa con un sabor nuevo. ¡Le encanta variar!', category: 'food', price: P.flavorFood, species: ALL, consumable: 'flavor', value: '', icon: '🍲' });
+add({ id: 'treat', name: 'Premio especial', desc: 'Un capricho de vez en cuando. No sustituye a su comida.', category: 'treats', price: P.treat, species: ALL, consumable: 'treat', value: 'star', icon: '⭐' });
+add({ id: 'treat-cookie', name: 'Galletas crujientes', desc: 'Galletas para mascotas, sin azúcar. De vez en cuando.', category: 'treats', price: P.treat, species: ['dog', 'cat'], consumable: 'treat', value: 'cookie', icon: '🍪' });
+add({ id: 'treat-bone', name: 'Hueso para morder', desc: 'Hueso especial de tienda: entretiene y limpia los dientes.', category: 'treats', price: P.treat, species: ['dog'], consumable: 'treat', value: 'bone', icon: '🦴' });
+add({ id: 'treat-fish', name: 'Bocaditos de pescado', desc: 'El premio favorito de casi todos los gatos.', category: 'treats', price: P.treat, species: ['cat'], consumable: 'treat', value: 'fish', icon: '🐟' });
+add({ id: 'treat-bar', name: 'Barrita de semillas', desc: 'Semillas variadas pegadas con miel. Solo de premio.', category: 'treats', price: P.treat, species: ['parrot'], consumable: 'treat', value: 'bar', icon: '🌾' });
+add({ id: 'treat-fruit', name: 'Trocito de fruta', desc: 'Fruta fresca lavada. A las aves les encanta.', category: 'treats', price: P.treat, species: ['parrot'], consumable: 'treat', value: 'fruit', icon: '🍎' });
+add({ id: 'treat-flakes', name: 'Escamas de colores', desc: 'Un extra sabroso. Muy poca cantidad: lo que sobra ensucia el agua.', category: 'treats', price: P.treat, species: ['fish'], consumable: 'treat', value: 'flakes', icon: '✨' });
+add({ id: 'flavor', name: 'Menú de otro sabor', desc: 'Una comida completa con un sabor nuevo. ¡Le encanta variar!', category: 'food', price: P.flavorFood, species: ALL, consumable: 'flavor', value: 'stew', icon: '🍲' });
 add({ id: 'food-basic', name: 'Alimento básico', desc: 'Siempre disponible con el botón «Comida».', category: 'food', price: P.basicFood, species: ALL, value: '', icon: '🥣' });
 add({ id: 'shampoo', name: 'Champú de avena', desc: 'Champú suave solo para perros. Deja el pelo brillante.', category: 'hygiene', price: 15, species: ['dog'], consumable: 'care', value: '', icon: '🧴' });
 add({ id: 'brush', name: 'Sesión de cepillado', desc: 'Un cepillado extra para quitar el pelo suelto.', category: 'hygiene', price: 15, species: ['cat'], consumable: 'care', value: '', icon: '🪥' });
 add({ id: 'mist', name: 'Lluvia fina', desc: 'Pulverización de agua templada. Nunca jabón en las aves.', category: 'hygiene', price: 15, species: ['parrot'], consumable: 'care', value: '', icon: '💦' });
 add({ id: 'waterkit', name: 'Acondicionador de agua', desc: 'Ayuda a mantener el agua del acuario en buen estado.', category: 'hygiene', price: 15, species: ['fish'], consumable: 'care', value: '', icon: '🧪' });
+
+// ── Juguetes que se quedan en la estancia ──
+add({ id: 'toy-stick', name: 'Palo para jugar', desc: 'Lo recoge, lo pasea por toda la estancia y te lo trae.', category: 'toys', price: P.basicToy, species: ['dog'], play: 'stick', value: '', icon: '🪵' });
+add({ id: 'toy-rope', name: 'Cuerda con nudos', desc: 'Para morder y tirar con todas sus fuerzas.', category: 'toys', price: P.basicToy, species: ['dog'], play: 'rope', value: '', icon: '🪢' });
+add({ id: 'toy-plush', name: 'Peluche', desc: 'Un amigo blandito para achuchar.', category: 'toys', price: P.basicToy, species: ['dog', 'cat'], play: 'plush', value: '', icon: '🧸' });
+add({ id: 'toy-mouse', name: 'Ratón de juguete', desc: 'Para acechar y saltarle encima.', category: 'toys', price: P.basicToy, species: ['cat'], play: 'mouse', value: '', icon: '🐭' });
+add({ id: 'toy-wand', name: 'Varita con pluma', desc: 'Se pone de pie para atrapar la pluma.', category: 'toys', price: P.basicToy, species: ['cat'], play: 'wand', value: '', icon: '🪶' });
+add({ id: 'toy-ladder', name: 'Escalera de madera', desc: 'Para trepar peldaño a peldaño.', category: 'toys', price: P.basicToy, species: ['parrot'], play: 'ladder', value: '', icon: '🪜' });
 
 // ── Equipables ──
 colors('toy', 'toys', P.basicToy, ALL, '🎾', 'Juguete', 'Un juguete de otro color para sus ratos de juego.', [['azul', '#5FA8E0'], ['verde', '#7CC36A'], ['amarillo', '#F4D03F'], ['morado', '#9B7BD4']]);
@@ -85,7 +101,7 @@ export function buy(save: SaveGame, id: string): ShopResult {
   if (!pet) return { ok: false, reason: 'no-pet' };
   if (!compatible(item, pet.species)) return { ok: false, reason: 'incompatible' };
   if (!item.consumable && owns(save, item)) return { ok: false, reason: 'owned' };
-  if (!item.consumable && !item.slot) return { ok: false, reason: 'owned' }; // gratuitos informativos (alimento básico)
+  if (!item.consumable && !item.slot && !item.play) return { ok: false, reason: 'owned' }; // gratuitos informativos (alimento básico)
   if (!spend(save, item.price)) return { ok: false, reason: 'credits' };
   if (item.consumable) save.consumables[id] = countOf(save, id) + 1;
   else save.inventory.push(id);
@@ -143,7 +159,7 @@ export function useConsumable(save: SaveGame, id: string, now: number): ShopResu
 /** Limpia inventario y equipo de una partida leída o importada. */
 export function sanitizeShop(save: SaveGame) {
   const sp = save.activePet?.species;
-  save.inventory = [...new Set(save.inventory)].filter((id) => { const i = getItem(id); return !!i && !!i.slot && i.price > 0; });
+  save.inventory = [...new Set(save.inventory)].filter((id) => { const i = getItem(id); return !!i && (!!i.slot || !!i.play) && i.price > 0 && (!sp || compatible(i, sp)); });
   const eq: Record<string, string> = {};
   for (const [slot, id] of Object.entries(save.equipped)) {
     const i = getItem(id);
@@ -157,3 +173,6 @@ export function sanitizeShop(save: SaveGame) {
   }
   save.consumables = cons;
 }
+
+/** Juguetes comprados que están en la estancia. */
+export const ownedToys = (save: SaveGame) => ITEMS.filter((i) => i.play && save.inventory.includes(i.id));

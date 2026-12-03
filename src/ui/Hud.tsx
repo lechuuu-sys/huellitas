@@ -9,6 +9,8 @@ import { Settings } from './Settings';
 import { DebugPanel } from './DebugPanel';
 import { Vet } from './Vet';
 import { Shop } from './Shop';
+import { Groom } from './Groom';
+import { FULL_THRESHOLD } from '../sim/config';
 
 const NEED_ICON: Record<NeedKey, string> = { food: '🥣', water: '💧', rest: '😴', fun: '🎾', hygiene: '🫧', health: '❤️' };
 type BarAction = Exclude<ActionKind, 'pet' | 'tidy'>;
@@ -97,6 +99,19 @@ export function Hud() {
   const [settings, setSettings] = useState(false);
   const [vet, setVet] = useState(false);
   const [shop, setShop] = useState(false);
+  const [groom, setGroom] = useState(false);
+  const say = useGame((s) => s.say);
+  /** Perro y gato se bañan por gestos; loro y pez mantienen su limpieza directa. */
+  const onAction = (a: BarAction) => {
+    sfx.unlock();
+    if (a === 'clean' && (pet.species === 'dog' || pet.species === 'cat')) {
+      if (pet.sleeping) say('💤', 'bubble.asleep', 2500);
+      else if (pet.needs.hygiene >= FULL_THRESHOLD) say('😊', 'bubble.full.clean', 3000);
+      else { sfx.play('tap'); setShop(false); setGroom(true); }
+      return;
+    }
+    act(a);
+  };
   const stage = stageOf(pet);
 
   return (
@@ -135,12 +150,12 @@ export function Hud() {
         )}
       </div>
 
-      <nav className="actions">
+      <nav className="actions" style={groom ? { visibility: 'hidden' } : undefined}>
         {ACTIONS.map((a) => {
           const label = a === 'sleep' && pet.sleeping ? t('action.wake') : t(`action.${a}`, undefined, pet.species);
           const icon = a === 'sleep' && pet.sleeping ? '☀️' : ACTION_ICON[pet.species][a];
           return (
-            <button key={a} className={`action ${a}`} onClick={() => { sfx.unlock(); act(a); }}>
+            <button key={a} className={`action ${a}`} onClick={() => onAction(a)}>
               <span className="action-icon" aria-hidden>{icon}</span>
               <span>{label}</span>
               {done[a] ? <i className="tick" aria-label="✓">✓</i> : null}
@@ -163,6 +178,7 @@ export function Hud() {
       {settings && <Settings onClose={() => setSettings(false)} />}
       {vet && <Vet onClose={() => setVet(false)} />}
       {shop && <Shop onClose={() => setShop(false)} />}
+      {groom && <Groom onClose={() => setGroom(false)} />}
       {__DEBUG__ && <DebugPanel />}
     </div>
   );

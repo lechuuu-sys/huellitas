@@ -4,7 +4,7 @@ Fecha: 3 de diciembre de 2026.
 
 ## Alcance real
 
-- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 39 de 39 superadas. `npm test`.
+- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 40 de 40 superadas. `npm test`.
 - **Pruebas funcionales en navegador emulado**: Chromium sin interfaz (Playwright) con WebGL por software, a 1180×820 (iPad apaisado), 820×1180 (vertical) y 844×390 (móvil apaisado).
 - **No se ha probado en un iPad físico ni en Safari.** Quedan sin verificar en dispositivo real: instalación desde Safari, rendimiento (FPS), audio en iOS, gestos multitáctiles (pellizco para acercar) y persistencia tras cerrar la app instalada.
 
@@ -58,6 +58,10 @@ La transición entre generaciones **no está probada porque aún no está implem
 | Jugar: la pelota sale rodando tres veces y la persigue | ✅ |
 | Adelantar el sueño: descanso 30 → 100 y se despierta | ✅ |
 | Tienda con clics reales: comprar pared, cama, juguete e identificación (se ven al momento), dar un premio, «Mis cosas», recarga conserva compras; loro y pez ven solo sus categorías | ✅ |
+| Lámpara y cortina: clic real las apaga y cierra | ✅ |
+| Premio comprado: aparece en el plato, la mascota va y come, el plato queda vacío (4 especies) | ✅ |
+| Juguetes: palo, cuerda y varita provocan su animación; sube la diversión | ✅ |
+| Baño por gestos: arrastrar jabón, manguera y secador completa los tres pasos; higiene 48 → 98 | ✅ |
 | Caca y pis: aparecen en las cuatro especies; clic real sobre ellas las retira (pez y perro); persisten tras recargar | ✅ |
 | Varias partidas: crear una segunda mascota, volver al inicio, recargar, abrir la primera y borrar la segunda | ✅ |
 | Recargar la página conserva nombre, créditos, necesidades y sueño | ✅ |

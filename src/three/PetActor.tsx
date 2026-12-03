@@ -9,10 +9,10 @@ import { getBreed, getLook, PERSONALITY_MODS } from '../sim/catalog';
 import { growthScale, isNight, youthOf } from '../sim/engine';
 import { useGame, type SceneEvent } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
-import { damp, newAnim, petFocus, type AnimAction } from './common';
+import { damp, groomFx, newAnim, petFocus, petScreen, type AnimAction } from './common';
 import { LAYOUT, TANK, type V3 } from './layout';
 import { PetModel } from './pets/PetModel';
-import { equippedValue } from '../sim/shop';
+import { equippedValue, ownedToys } from '../sim/shop';
 
 const v = (p: V3) => new THREE.Vector3(p[0], p[1], p[2]);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -23,37 +23,96 @@ interface Brain {
   pos: THREE.Vector3; heading: number; pitch: number;
   state: 'idle' | 'move' | 'act'; action: AnimAction; timer: number;
   target: THREE.Vector3; from: THREE.Vector3; u: number; dist: number; run: boolean; then: Then | null;
-  face: number | null; faceCam: boolean; vel: THREE.Vector3; lastVocal: number; lastApproach: number; kicks: number; mess: string | null; age: number;
+  face: number | null; faceCam: boolean; vel: THREE.Vector3; lastVocal: number; lastApproach: number; kicks: number; mess: string | null; age: number; spd: number; script: (() => void)[]; carry: string | null; groom: boolean;
 }
 
-function Particles({ anim, mode }: { anim: React.RefObject<ReturnType<typeof newAnim>>; mode: 'foam' | 'drops' | 'sparkle' }) {
+type Fx = 'foam' | 'drops' | 'sparkle' | 'air';
+/** Partículas alrededor de la mascota. `level` devuelve cuántas se ven (0..1) y `stick` las deja pegadas al cuerpo. */
+function Particles({ mode, level, stick = false }: { mode: Fx; level: () => number; stick?: boolean }) {
   const refs = useRef<(THREE.Mesh | null)[]>([]);
-  const seeds = useMemo(() => Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * TAU + Math.random(), r: rnd(0.25, 0.55), o: Math.random(), s: rnd(0.05, 0.11) })), []);
+  const N = 16;
+  const seeds = useMemo(() => Array.from({ length: N }, (_, i) => ({ a: (i / N) * TAU * 2.4 + Math.random(), r: rnd(0.25, 0.55), o: Math.random(), s: rnd(0.06, 0.12), h: rnd(0.2, 1.0) })), []);
   useFrame((state) => {
-    const on = anim.current.action === 'wash';
+    const lv = level();
     const t = state.clock.elapsedTime;
     refs.current.forEach((m, i) => {
       if (!m) return;
-      m.visible = on;
-      if (!on) return;
+      m.visible = i < Math.round(lv * N);
+      if (!m.visible) return;
       const sd = seeds[i];
-      const u = (sd.o + t * (mode === 'drops' ? 0.9 : 0.45)) % 1;
-      const y = mode === 'drops' ? 1.5 - u * 1.3 : 0.25 + u * 0.95;
-      m.position.set(Math.cos(sd.a + t * (mode === 'sparkle' ? 1.5 : 0.2)) * sd.r, y, Math.sin(sd.a + t * (mode === 'sparkle' ? 1.5 : 0.2)) * sd.r);
-      m.scale.setScalar(sd.s * (mode === 'sparkle' ? 0.6 + Math.abs(Math.sin(t * 6 + i)) : mode === 'drops' ? 0.5 : 1 - u * 0.4));
+      if (stick) { // espuma pegada al pelo
+        m.position.set(Math.cos(sd.a) * (0.3 + sd.r * 0.25), sd.h, Math.sin(sd.a) * (0.3 + sd.r * 0.25) + 0.1);
+        m.scale.setScalar(sd.s * (1.25 + Math.sin(t * 3 + i) * 0.12));
+        return;
+      }
+      const u = (sd.o + t * (mode === 'drops' ? 1.1 : mode === 'air' ? 1.4 : 0.45)) % 1;
+      const y = mode === 'drops' ? 1.5 - u * 1.3 : mode === 'air' ? sd.h : 0.25 + u * 0.95;
+      const rr = mode === 'air' ? sd.r + u * 0.5 : sd.r;
+      m.position.set(Math.cos(sd.a + t * (mode === 'sparkle' ? 1.5 : 0.2)) * rr, y, Math.sin(sd.a + t * (mode === 'sparkle' ? 1.5 : 0.2)) * rr);
+      m.scale.setScalar(sd.s * (mode === 'sparkle' ? 0.6 + Math.abs(Math.sin(t * 6 + i)) : mode === 'drops' ? 0.5 : mode === 'air' ? 0.35 * (1 - u) : 1 - u * 0.4));
     });
   });
-  const color = mode === 'foam' ? '#FFFFFF' : mode === 'drops' ? '#8FCBEA' : '#FFE08A';
+  const color = mode === 'foam' ? '#FFFFFF' : mode === 'drops' ? '#8FCBEA' : mode === 'air' ? '#FFFFFF' : '#FFE08A';
   return (
     <group>
       {seeds.map((_, i) => (
         <mesh key={i} ref={(m) => { refs.current[i] = m; }} visible={false}>
           {mode === 'sparkle' ? <octahedronGeometry args={[1, 0]} /> : <sphereGeometry args={[1, 8, 6]} />}
-          <meshStandardMaterial color={color} emissive={mode === 'sparkle' ? '#FFD35A' : '#000000'} emissiveIntensity={mode === 'sparkle' ? 0.8 : 0} transparent opacity={mode === 'foam' ? 0.9 : 0.8} roughness={0.3} />
+          <meshStandardMaterial color={color} emissive={mode === 'sparkle' ? '#FFD35A' : '#000000'} emissiveIntensity={mode === 'sparkle' ? 0.8 : 0} transparent opacity={mode === 'foam' ? 0.92 : mode === 'air' ? 0.5 : 0.8} roughness={0.3} />
         </mesh>
       ))}
     </group>
   );
+}
+
+// ───────────── Juguetes comprados: viven en la estancia y la mascota juega con ellos ─────────────
+function ToyModel({ play }: { play: string }) {
+  const M = (c: string) => <meshStandardMaterial color={c} roughness={0.8} />;
+  switch (play) {
+    case 'stick': return (
+      <group rotation={[0, 0.4, Math.PI / 2]}>
+        <mesh castShadow><cylinderGeometry args={[0.055, 0.065, 1.0, 8]} />{M('#8C6642')}</mesh>
+        <mesh position={[0.06, 0.2, 0]} rotation={[0, 0, -0.9]}><cylinderGeometry args={[0.03, 0.035, 0.22, 6]} />{M('#7A5636')}</mesh>
+      </group>
+    );
+    case 'rope': return (
+      <group rotation={[0, -0.5, 0]}>
+        <mesh rotation={[0, 0, Math.PI / 2]} castShadow><capsuleGeometry args={[0.05, 0.6, 4, 8]} />{M('#F4EBD8')}</mesh>
+        {[-0.36, 0.36].map((x, i) => <mesh key={x} position={[x, 0, 0]} castShadow><sphereGeometry args={[0.1, 10, 8]} />{M(i ? '#5FA8E0' : '#E2604A')}</mesh>)}
+      </group>
+    );
+    case 'plush': return (
+      <group>
+        <mesh position={[0, 0.2, 0]} castShadow><sphereGeometry args={[0.2, 14, 12]} />{M('#D9A77A')}</mesh>
+        <mesh position={[0, 0.48, 0.02]} castShadow><sphereGeometry args={[0.17, 14, 12]} />{M('#D9A77A')}</mesh>
+        {[-0.12, 0.12].map((x) => <mesh key={x} position={[x, 0.62, 0]}><sphereGeometry args={[0.06, 8, 8]} />{M('#B98557')}</mesh>)}
+        <mesh position={[0, 0.45, 0.15]}><sphereGeometry args={[0.07, 8, 8]} />{M('#F3DFC0')}</mesh>
+        {[-0.06, 0.06].map((x) => <mesh key={x} position={[x, 0.52, 0.15]}><sphereGeometry args={[0.02, 6, 6]} />{M('#2B2321')}</mesh>)}
+        {[-0.2, 0.2].map((x) => <mesh key={x} position={[x, 0.22, 0.06]}><sphereGeometry args={[0.08, 8, 8]} />{M('#C99562')}</mesh>)}
+      </group>
+    );
+    case 'mouse': return (
+      <group>
+        <mesh scale={[0.8, 0.7, 1.3]} castShadow><sphereGeometry args={[0.12, 12, 10]} />{M('#A9A9B2')}</mesh>
+        {[-0.07, 0.07].map((x) => <mesh key={x} position={[x, 0.08, 0.08]} scale={[1, 1, 0.3]}><sphereGeometry args={[0.05, 8, 8]} />{M('#F2B8B0')}</mesh>)}
+        <mesh position={[0, 0, -0.24]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.01, 0.012, 0.25, 5]} />{M('#F2B8B0')}</mesh>
+      </group>
+    );
+    case 'wand': return (
+      <group>
+        <mesh position={[0, 0.03, 0]}><cylinderGeometry args={[0.16, 0.18, 0.06, 14]} />{M('#B98A5E')}</mesh>
+        <mesh position={[0, 0.75, 0]} rotation={[0, 0, 0.12]}><cylinderGeometry args={[0.015, 0.02, 1.45, 6]} />{M('#8C6642')}</mesh>
+        <mesh position={[-0.12, 1.5, 0]} rotation={[0, 0, 0.5]} scale={[0.35, 1, 0.12]} castShadow><sphereGeometry args={[0.2, 10, 8]} />{M('#E79AB0')}</mesh>
+        <mesh position={[-0.02, 1.52, 0.02]} rotation={[0, 0, -0.3]} scale={[0.3, 0.9, 0.12]}><sphereGeometry args={[0.18, 10, 8]} />{M('#7FB8DA')}</mesh>
+      </group>
+    );
+    default: return ( // escalera
+      <group rotation={[0.3, 0.5, 0]}>
+        {[-0.2, 0.2].map((x) => <mesh key={x} position={[x, 0.6, 0]} castShadow><cylinderGeometry args={[0.03, 0.03, 1.25, 6]} />{M('#B98A5E')}</mesh>)}
+        {[0.15, 0.45, 0.75, 1.05].map((y, i) => <mesh key={y} position={[0, y, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.025, 0.025, 0.42, 6]} />{M(['#E2604A', '#F2C76B', '#7CC36A', '#5FA8E0'][i])}</mesh>)}
+      </group>
+    );
+  }
 }
 
 export function PetActor() {
@@ -66,6 +125,10 @@ export function PetActor() {
   const stageYouth = useGame((s) => Math.round(youthOf(s.save.activePet!) * 10) / 10);
 
   const toyColor = useGame((s) => equippedValue(s.save, 'toy'));
+  const inventory = useGame((s) => s.save.inventory);
+  const toys = useMemo(() => ownedToys(useGame.getState().save), [inventory]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toyRefs = useRef<Record<string, THREE.Group | null>>({});
+  const toyGoal = useRef<Record<string, THREE.Vector3>>({});
   const L = LAYOUT[species];
   const look = useMemo(() => getLook(species, breedId, colorIdx), [species, breedId, colorIdx]);
   const breed = getBreed(species, breedId);
@@ -86,7 +149,7 @@ export function PetActor() {
     brain.current = {
       pos: start, heading: 0.6, pitch: 0, state: sleeping ? 'act' : 'idle', action: sleeping ? 'sleep' : 'idle', timer: sleeping ? Infinity : 1.2,
       target: start.clone(), from: start.clone(), u: 0, dist: 0, run: false, then: null, face: null, faceCam: false,
-      vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0,
+      vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0, spd: 0, script: [], carry: null, groom: false,
     };
   }
 
@@ -154,9 +217,13 @@ export function PetActor() {
       const to = new THREE.Vector3(rnd(-2.4, 2.4), 0, rnd(-0.8, 2.8));
       ballAnim.current = { from: ball.current ? ball.current.position.clone() : v(L.toy), to, u: 0 };
       go(to.clone().add(new THREE.Vector3(0.3, 0, 0.3)), true, { action: 'happy', dur: b.kicks > 1 ? 0.7 : 1.8, faceCam: true });
-      sfx.play('play', species);
+      if (b.kicks > 1) sfx.play('play', species);
     };
     const mark = (p: THREE.Vector3) => { if (marker.current) { marker.current.position.set(p.x, L.mode === 'swim' ? p.y : p.y + 0.03, p.z); markerT.current = 0; } };
+    /** Al terminar un paso: continúa el guion en curso (p. ej. pasear el palo) o queda libre. */
+    const next = (dur: number) => { const f = b.script.shift(); if (f) f(); else idle(dur); };
+    const toyPos = (id: string) => toyRefs.current[id]?.position.clone().setY(0) ?? v(L.center);
+    const freeSpot = () => new THREE.Vector3(rnd(-2.6, 2.6), 0, rnd(-1.4, 2.9));
     const stand = (p: V3) => (L.mode === 'ground' ? new THREE.Vector3(p[0], 0, p[2] + 0.95) : v(p));
 
     // ── 1) Órdenes del jugador ──
@@ -164,7 +231,7 @@ export function PetActor() {
     if (ev && ev.id !== lastEvent.current) {
       lastEvent.current = ev.id;
       switch (ev.kind) {
-        case 'feed': b.kicks = 0; go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI }); break;
+        case 'feed': b.kicks = 0; b.script = []; go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI }); break;
         case 'water':
           if (L.mode === 'swim') act('happy', 2.6); else go(stand(L.water), true, { action: 'drink', dur: 2.6, face: Math.PI });
           break;
@@ -176,7 +243,7 @@ export function PetActor() {
         case 'attention': go(v(L.front), true, { action: 'attention', dur: 3.6, faceCam: true }); st.say('👋', 'bubble.hello', 2500); break;
         case 'pet': a.petted = 1; break;
         case 'goto': {
-          b.kicks = 0;
+          b.kicks = 0; b.script = []; if (b.carry) { toyGoal.current[b.carry] = b.pos.clone().setY(0.06); b.carry = null; }
           const p = new THREE.Vector3(...ev.point!);
           if (L.mode === 'ground') p.set(THREE.MathUtils.clamp(p.x, -3.3, 3.3), 0, THREE.MathUtils.clamp(p.z, -2.9, 3.4));
           else if (L.mode === 'perch') p.set(THREE.MathUtils.clamp(p.x, -3.3, 3.3), 0, THREE.MathUtils.clamp(p.z, -3, 3.4));
@@ -188,13 +255,47 @@ export function PetActor() {
         case 'interact': {
           const tg = L.targets[ev.target!];
           if (!tg) break;
-          b.kicks = 0;
+          b.kicks = 0; b.script = [];
           const p = v(tg.stand);
           go(p, true, { action: tg.action ?? 'sniff', dur: tg.dur ?? 3, face: tg.face, say: [tg.icon, `bubble.at.${ev.target}`] });
           mark(p);
           break;
         }
-        case 'grow': case 'happy': act('happy', 1.8, { faceCam: true }); break;
+        case 'grow': case 'happy': if (!b.groom) act('happy', 1.8, { faceCam: true }); break;
+        case 'serve': { // el producto aparece en su plato: va hasta allí y se lo come
+          b.kicks = 0; b.script = [];
+          const at = L.plate ? (L.mode === 'ground' ? stand(L.plate) : v(L.plate)) : v(L.food);
+          go(at, true, { action: 'eat', dur: 3.4, face: Math.PI });
+          break;
+        }
+        case 'toy': {
+          const id = ev.target!;
+          const play = toys.find((x) => x.id === id)?.play;
+          b.kicks = 0; b.script = []; b.carry = null;
+          const p = toyPos(id);
+          if (play === 'stick') {
+            // lo recoge, lo pasea por la estancia y lo trae
+            go(p, true, { action: 'sniff', dur: 0.7 });
+            b.script = [
+              () => { b.carry = id; sfx.play('play', species); go(freeSpot(), true); },
+              () => go(freeSpot(), true),
+              () => go(v(L.front), true),
+              () => { toyGoal.current[id] = b.pos.clone().add(new THREE.Vector3(Math.sin(b.heading) * 0.9, 0.06, Math.cos(b.heading) * 0.9)); b.carry = null; act('happy', 1.8, { faceCam: true }); },
+            ];
+          } else if (play === 'mouse') {
+            go(p.clone().add(new THREE.Vector3(0.5, 0, 0.5)), false, { action: 'sit', dur: 1.0 }); // acecha…
+            b.script = [
+              () => act('happy', 0.6),                                                           // …y salta
+              () => { const to = freeSpot(); toyGoal.current[id] = to.clone().setY(0.08); go(to.clone().add(new THREE.Vector3(0.4, 0, 0.4)), true, { action: 'happy', dur: 1.5, faceCam: true }); },
+            ];
+          } else if (play === 'ladder') go(p.clone().setY(1.2), true, { action: 'happy', dur: 3, faceCam: true });
+          else {
+            const off = play === 'wand' ? new THREE.Vector3(0, 0, -0.75) : new THREE.Vector3(0.45, 0, 0.45);
+            go(p.clone().add(off), true, { action: play === 'wand' ? 'peek' : play === 'rope' ? 'sniff' : 'sit', dur: play === 'wand' ? 4.5 : 3, face: play === 'wand' ? 0 : undefined, say: ['🎉', 'bubble.at.toy'] });
+            if (play !== 'wand') b.script = [() => act('happy', 1.4, { faceCam: true })];
+          }
+          break;
+        }
       }
     }
 
@@ -218,6 +319,10 @@ export function PetActor() {
     }
     if (b.mess && b.state === 'idle') b.mess = null; // se interrumpió: lo reintenta después
 
+    // ── 1c) Baño por gestos: se sienta en la zona de aseo hasta que termina ──
+    if (groomFx.active && !b.groom) { b.groom = true; b.script = []; b.kicks = 0; go(v(L.wash), true, { action: 'sit', dur: Infinity, faceCam: true }); }
+    if (!groomFx.active && b.groom) { b.groom = false; act('wash', 1.2, { faceCam: true }); b.script = [() => act('happy', 1.4, { faceCam: true })]; }
+
     // ── 2) Sueño (sincronizado con la simulación: también cubre el despertar automático) ──
     const goingToBed = b.state === 'move' && b.then?.action === 'sleep';
     if (pet.sleeping && b.action !== 'sleep' && !goingToBed) go(v(L.bed), false, { action: 'sleep', dur: Infinity });
@@ -230,13 +335,21 @@ export function PetActor() {
       if (L.mode === 'ground') {
         const dx = to.x - b.pos.x, dz = to.z - b.pos.z;
         const d = Math.hypot(dx, dz);
-        speed = (b.run ? 2.7 : 1.1) * energy;
-        if (d < 0.07) speed = 0;
+        // Arranca poco a poco, gira describiendo una curva, frena al girar y al llegar.
+        const want = Math.atan2(dx, dz);
+        const diff = Math.abs(((want - b.heading + Math.PI * 3) % TAU) - Math.PI);
+        const top = (b.run ? 2.9 : 1.2) * energy;
+        const desired = top * Math.min(1, 0.3 + d * 0.9) * (diff > 1.1 ? 0.2 : diff > 0.45 ? 0.6 : 1);
+        b.spd += (desired - b.spd) * (1 - Math.exp(-(desired > b.spd ? 3 : 8) * dt));
+        if (d < 0.1) { speed = 0; b.spd = 0; }
         else {
-          const stepLen = Math.min(d, speed * dt);
-          b.pos.x += (dx / d) * stepLen; b.pos.z += (dz / d) * stepLen;
+          turn(b, want, diff > 1.1 ? 7.5 : 5.5, dt);
+          const stepLen = Math.min(d, b.spd * dt);
+          if (d < 0.5) { b.pos.x += (dx / d) * stepLen; b.pos.z += (dz / d) * stepLen; }
+          else { b.pos.x += Math.sin(b.heading) * stepLen; b.pos.z += Math.cos(b.heading) * stepLen; }
+          b.pos.x = THREE.MathUtils.clamp(b.pos.x, -3.4, 3.4); b.pos.z = THREE.MathUtils.clamp(b.pos.z, -3.0, 3.5);
           b.pos.y = damp(b.pos.y, 0, 10, dt);
-          turn(b, Math.atan2(dx, dz), 10, dt);
+          speed = Math.max(0.08, b.spd);
         }
         a.action = 'walk';
       } else if (L.mode === 'perch') {
@@ -265,14 +378,15 @@ export function PetActor() {
         if (L.mode !== 'ground') b.pos.copy(to);
         else b.pos.y = to.y; // p. ej. se sube a su cama
         const th = b.then;
-        if (th) { act(th.action, th.dur, th); if (th.say) st.say(th.say[0], th.say[1], 3500); } else idle(rnd(1.5, 4.5) * mods.idle);
+        if (th) { act(th.action, th.dur, th); if (th.say) st.say(th.say[0], th.say[1], 3500); } else next(rnd(0.6, 2.2) * mods.idle);
       }
     } else if (b.state === 'act') {
       a.action = b.action;
       b.timer -= dt;
       if (b.timer <= 0) {
+        if (b.action === 'eat' && st.served) st.clearServed(); // se ha terminado lo del plato
         if (b.kicks > 1 && b.action === 'happy' && L.mode === 'ground') { b.kicks--; kick(); }
-        else { b.kicks = 0; idle(rnd(1, 3) * mods.idle); }
+        else { b.kicks = 0; next(rnd(0.6, 2) * mods.idle); }
       }
     } else {
       a.action = 'idle';
@@ -288,16 +402,31 @@ export function PetActor() {
           else if (r < 0.12 && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 2.5, face: 0 }); }
           else if (r < 0.25) go(v(L.bed), false, { action: 'sit', dur: rnd(2, 4) }); // se esconde entre las plantas
           else { go(randomSpot(), false); b.then = null; }
-        } else if ((n.food < 35 || n.water < 35) && r < 0.45) {
+        } else if ((n.food < 35 || n.water < 35) && r < 0.35) {
           go(stand(n.food < n.water ? L.food : L.water), false, { action: 'sit', dur: 3.5, faceCam: true });
-        } else if ((n.rest < 30 || night) && r < 0.6) {
-          act('sit', rnd(4, 8));
-        } else if (r < 0.42) go(randomSpot(), Math.random() < 0.2 * breed.energy);
-        else if (r < 0.57) act(species === 'cat' || species === 'parrot' ? (Math.random() < 0.6 ? 'groom' : 'sit') : 'sit', rnd(3, 6));
-        else if (r < 0.7) go(L.mode === 'ground' ? (ball.current ? ball.current.position.clone().setY(0).add(new THREE.Vector3(0.3, 0, 0.3)) : v(L.toy)) : v(L.toy), false, { action: 'sniff', dur: 2.5 });
-        else if (r < 0.7 + 0.1 * mods.approach && now - b.lastApproach > 30) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 3, faceCam: true }); }
-        else if (r < 0.92 && now - b.lastVocal > 28 / mods.vocal) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
-        else idle(rnd(2, 4) * mods.idle);
+        } else if ((n.rest < 30 || night) && r < 0.5) {
+          go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
+        } else if (r < 0.34) {
+          // paseo por toda la estancia, encadenando dos o tres puntos sin pararse
+          go(randomSpot(), Math.random() < 0.25 * breed.energy);
+          const hops = Math.floor(rnd(0, 2.6));
+          for (let i = 0; i < hops; i++) b.script.push(() => go(randomSpot(), false));
+        } else if (r < 0.56) {
+          // visita por su cuenta un rincón: la ventana, la planta, un juguete…
+          const own = toys.filter((x) => x.play !== 'stick');
+          const keys = Object.keys(L.targets).filter((k) => !L.targets[k].effect && k !== 'bed');
+          if (own.length && Math.random() < 0.35) {
+            const ty = own[Math.floor(Math.random() * own.length)];
+            go(toyPos(ty.id).add(new THREE.Vector3(0.45, 0, 0.45)), false, { action: 'sniff', dur: rnd(2, 3.5) });
+          } else if (keys.length) {
+            const tg = L.targets[keys[Math.floor(Math.random() * keys.length)]];
+            go(v(tg.stand), false, { action: tg.action ?? 'sniff', dur: (tg.dur ?? 3) * rnd(0.6, 1), face: tg.face });
+          } else go(randomSpot(), false);
+        } else if (r < 0.66 && L.mode === 'ground' && n.rest > 30) { b.kicks = 1; kick(); } // juega sola con la pelota
+        else if (r < 0.76) act(species === 'cat' || species === 'parrot' ? (Math.random() < 0.6 ? 'groom' : 'sit') : 'sit', rnd(2.5, 5));
+        else if (r < 0.76 + 0.09 * mods.approach && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 3, faceCam: true }); }
+        else if (r < 0.93 && now - b.lastVocal > 28 / mods.vocal) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
+        else idle(rnd(1, 2.5) * mods.idle);
       }
     }
     a.speed = speed;
@@ -322,6 +451,23 @@ export function PetActor() {
     const target = (look as any).size * growthScale(pet) * L.scale;
     g.scale.setScalar(damp(g.scale.x || target, target, 2, dt));
 
+    { // posición en pantalla (para arrastrar herramientas sobre ella)
+      const sp = b.pos.clone().setY(b.pos.y + 0.55 * g.scale.x).project(camera);
+      const top = b.pos.clone().setY(b.pos.y + 1.15 * g.scale.x).project(camera);
+      petScreen.x = (sp.x + 1) / 2 * state.size.width; petScreen.y = (1 - sp.y) / 2 * state.size.height;
+      petScreen.r = Math.max(60, Math.abs(top.y - sp.y) * state.size.height * 0.75);
+    }
+    if (b.groom && groomFx.rubbing && b.state === 'act') a.action = groomFx.tool === 'dryer' ? 'wash' : 'sit';
+    a.petted = Math.max(a.petted, b.groom && groomFx.rubbing ? 0.5 : 0);
+
+    // Juguetes: el que lleva en la boca la acompaña; los demás se deslizan a su sitio.
+    for (const ty of toys) {
+      const m = toyRefs.current[ty.id];
+      if (!m) continue;
+      if (b.carry === ty.id) { m.position.set(b.pos.x + Math.sin(b.heading) * 0.62 * g.scale.x, 0.5 * g.scale.x, b.pos.z + Math.cos(b.heading) * 0.62 * g.scale.x); m.rotation.y = b.heading; }
+      else { const goal = toyGoal.current[ty.id]; if (goal) m.position.lerp(goal, 1 - Math.exp(-7 * dt)); }
+    }
+
     if (__DEBUG__) { // posición en pantalla, para las pruebas táctiles automatizadas
       const sp = b.pos.clone().setY(b.pos.y + 0.5 * g.scale.x).project(camera);
       (window as any).__project = (x: number, y: number, z: number) => { const q = new THREE.Vector3(x, y, z).project(camera); return [(q.x + 1) / 2 * state.size.width, (1 - q.y) / 2 * state.size.height]; };
@@ -344,11 +490,28 @@ export function PetActor() {
     <>
       <group ref={group} onPointerDown={onDown} onPointerMove={onMove}>
         <PetModel species={species} look={look} anim={anim} youth={stageYouth} name={name} tagColor={tagColor} />
-        <Particles anim={anim} mode={species === 'dog' ? 'foam' : species === 'parrot' ? 'drops' : 'sparkle'} />
+        <Particles mode={species === 'dog' ? 'foam' : species === 'parrot' ? 'drops' : 'sparkle'} level={() => (anim.current.action === 'wash' && !groomFx.active ? 1 : 0)} />
+        {L.mode === 'ground' && (
+          <>
+            <Particles mode="foam" stick level={() => (groomFx.active ? groomFx.foam : 0)} />
+            <Particles mode="drops" level={() => (groomFx.active && groomFx.rubbing && groomFx.tool === 'hose' ? 1 : groomFx.active ? groomFx.wet * 0.25 : 0)} />
+            <Particles mode="air" level={() => (groomFx.active && groomFx.rubbing && groomFx.tool === 'dryer' ? 1 : 0)} />
+          </>
+        )}
         {/* zona táctil generosa para dedos pequeños */}
         {species !== 'fish' && <mesh position={[0, 0.55, 0.1]}><sphereGeometry args={[0.75, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>}
       </group>
       <Messes species={species} />
+      {toys.map((ty) => {
+        const p = L.toySpots[ty.play!] ?? L.center;
+        return (
+          <group key={ty.id} ref={(g) => { toyRefs.current[ty.id] = g; }} position={p} scale={1.25}
+            onClick={(e) => { if (e.delta > 8) return; e.stopPropagation(); sfx.unlock(); useGame.getState().playWith(ty.id); }}>
+            <ToyModel play={ty.play!} />
+            <mesh position={[0, 0.3, 0]}><sphereGeometry args={[0.5, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+          </group>
+        );
+      })}
       <mesh ref={marker} visible={false} rotation={L.mode === 'swim' ? [0, 0, 0] : [-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.22, 0.32, 28]} />
         <meshBasicMaterial color="#FFFFFF" transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />

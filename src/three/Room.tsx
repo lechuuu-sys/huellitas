@@ -13,13 +13,57 @@ import { LAYOUT, TANK, type V3 } from './layout';
 const WOOD = '#B98A5E';
 const WOOD_D = '#8C6642';
 
+/** Textura de tarima generada en canvas: lamas con tonos distintos, juntas y veta. Sin imágenes externas. */
+function useWoodTexture(base: string) {
+  return useMemo(() => {
+    const S = 1024, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d')!;
+    const c0 = new THREE.Color(base);
+    const rows = 9, h = S / rows;
+    let seed = 7;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let r = 0; r < rows; r++) {
+      let x = -rand() * 300;
+      while (x < S) {
+        const w = 260 + rand() * 260;
+        const tone = c0.clone().offsetHSL((rand() - 0.5) * 0.015, (rand() - 0.5) * 0.06, (rand() - 0.5) * 0.09);
+        g.fillStyle = '#' + tone.getHexString();
+        g.fillRect(x, r * h, w, h);
+        // veta
+        g.strokeStyle = 'rgba(70,45,20,0.10)'; g.lineWidth = 1.5;
+        for (let i = 0; i < 7; i++) {
+          const y = r * h + 8 + rand() * (h - 16);
+          g.beginPath(); g.moveTo(x, y);
+          g.bezierCurveTo(x + w * 0.3, y + (rand() - 0.5) * 12, x + w * 0.7, y + (rand() - 0.5) * 12, x + w, y + (rand() - 0.5) * 6);
+          g.stroke();
+        }
+        if (rand() < 0.3) { // nudo
+          const kx = x + 30 + rand() * (w - 60), ky = r * h + h * (0.3 + rand() * 0.4);
+          g.strokeStyle = 'rgba(70,45,20,0.22)';
+          for (let k = 1; k <= 3; k++) { g.beginPath(); g.ellipse(kx, ky, 5 * k, 2.5 * k, 0, 0, Math.PI * 2); g.stroke(); }
+        }
+        g.fillStyle = 'rgba(60,38,18,0.38)'; g.fillRect(x + w - 2, r * h, 3, h); // junta entre lamas
+        x += w;
+      }
+      g.fillStyle = 'rgba(60,38,18,0.42)'; g.fillRect(0, r * h, S, 3);
+      g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, r * h + 3, S, 2);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    t.rotation = Math.PI / 2; t.center.set(0.5, 0.5);
+    return t;
+  }, [base]);
+}
+
 function Shell({ wall, floor, rug, showRug, onFloor }: { wall: string; floor: string; rug: string; showRug: boolean; onFloor?: (p: THREE.Vector3) => void }) {
+  const wood = useWoodTexture(floor);
   return (
     <group>
-      <mesh position={[0, -0.2, 0]} receiveShadow onClick={(e) => { if (onFloor && e.delta <= 8 && e.point.y > -0.05) { e.stopPropagation(); onFloor(e.point); } }}><boxGeometry args={[8.3, 0.4, 8.3]} /><Mat c={floor} /></mesh>
-      {[-3, -2, -1, 0, 1, 2, 3].map((x) => (
-        <mesh key={x} position={[x + 0.5, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.025, 8]} /><meshBasicMaterial color={shade(floor, -0.18)} /></mesh>
-      ))}
+      <mesh position={[0, -0.2, 0]} receiveShadow onClick={(e) => { if (onFloor && e.delta <= 8 && e.point.y > -0.05) { e.stopPropagation(); onFloor(e.point); } }}><boxGeometry args={[8.3, 0.4, 8.3]} /><Mat c={shade(floor, -0.25)} /></mesh>
+      <mesh position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={(e) => { if (onFloor && e.delta <= 8) { e.stopPropagation(); onFloor(e.point); } }}>
+        <planeGeometry args={[8.04, 8.04]} /><meshStandardMaterial map={wood} roughness={0.7} />
+      </mesh>
       <mesh position={[0, 2.1, -4.13]} receiveShadow><boxGeometry args={[8.3, 4.6, 0.26]} /><Mat c={wall} rough={0.95} /></mesh>
       <mesh position={[-4.13, 2.1, 0]} receiveShadow><boxGeometry args={[0.26, 4.6, 8.3]} /><Mat c={shade(wall, -0.06)} rough={0.95} /></mesh>
       <mesh position={[0, 0.16, -3.97]}><boxGeometry args={[8, 0.32, 0.08]} /><Mat c="#FBF5E6" /></mesh>
@@ -38,18 +82,30 @@ function Shell({ wall, floor, rug, showRug, onFloor }: { wall: string; floor: st
   );
 }
 
-function Window({ position, rotation, sky }: { position: V3; rotation?: V3; sky: React.RefObject<THREE.MeshBasicMaterial | null> }) {
+function Window({ position, rotation, sky, closed, onCurtain, onGlass }: { position: V3; rotation?: V3; sky: React.RefObject<THREE.MeshBasicMaterial | null>; closed: boolean; onCurtain: (e: any) => void; onGlass?: (e: any) => void }) {
+  const L = useRef<THREE.Mesh>(null!);
+  const R = useRef<THREE.Mesh>(null!);
+  useFrame((_, dt) => {
+    const k = 1 - Math.exp(-6 * dt);
+    for (const [m, s] of [[L.current, -1], [R.current, 1]] as const) {
+      m.scale.x += ((closed ? 3.15 : 1) - m.scale.x) * k;      // la tela se extiende hasta el centro
+      m.position.x += ((closed ? 0.6 : 1.22) * s - m.position.x) * k;
+    }
+  });
   return (
     <group position={position} rotation={rotation}>
-      <mesh><boxGeometry args={[2.3, 1.9, 0.1]} /><Mat c="#FBF5E6" /></mesh>
-      <mesh position={[0, 0, 0.055]}><planeGeometry args={[2.0, 1.6]} /><meshBasicMaterial ref={sky} color="#A9D3EA" /></mesh>
-      <mesh position={[0, 0, 0.07]}><boxGeometry args={[0.07, 1.6, 0.04]} /><Mat c="#FBF5E6" /></mesh>
-      <mesh position={[0, 0, 0.07]}><boxGeometry args={[2.0, 0.07, 0.04]} /><Mat c="#FBF5E6" /></mesh>
-      <mesh position={[0, -1.02, 0.16]}><boxGeometry args={[2.5, 0.1, 0.36]} /><Mat c="#FBF5E6" /></mesh>
-      {[1, -1].map((s) => (
-        <mesh key={s} position={[1.22 * s, 0.05, 0.12]} scale={[1, 1, 0.5]}><capsuleGeometry args={[0.2, 1.7, 6, 12]} /><Mat c="#D98E6A" rough={1} /></mesh>
-      ))}
-      <mesh position={[0, 1.05, 0.14]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.035, 0.035, 2.9, 8]} /><Mat c={WOOD_D} /></mesh>
+      <group onClick={onGlass}>
+        <mesh><boxGeometry args={[2.3, 1.9, 0.1]} /><Mat c="#FBF5E6" /></mesh>
+        <mesh position={[0, 0, 0.055]}><planeGeometry args={[2.0, 1.6]} /><meshBasicMaterial ref={sky} color="#A9D3EA" /></mesh>
+        <mesh position={[0, 0, 0.07]}><boxGeometry args={[0.07, 1.6, 0.04]} /><Mat c="#FBF5E6" /></mesh>
+        <mesh position={[0, 0, 0.07]}><boxGeometry args={[2.0, 0.07, 0.04]} /><Mat c="#FBF5E6" /></mesh>
+        <mesh position={[0, -1.02, 0.16]}><boxGeometry args={[2.5, 0.1, 0.36]} /><Mat c="#FBF5E6" /></mesh>
+      </group>
+      <group onClick={onCurtain}>
+        <mesh ref={L} position={[-1.22, 0.05, 0.13]} scale={[1, 1, 0.5]} castShadow><capsuleGeometry args={[0.2, 1.7, 6, 12]} /><Mat c="#D98E6A" rough={1} /></mesh>
+        <mesh ref={R} position={[1.22, 0.05, 0.13]} scale={[1, 1, 0.5]} castShadow><capsuleGeometry args={[0.2, 1.7, 6, 12]} /><Mat c="#D98E6A" rough={1} /></mesh>
+        <mesh position={[0, 1.05, 0.14]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.035, 0.035, 2.9, 8]} /><Mat c={WOOD_D} /></mesh>
+      </group>
     </group>
   );
 }
@@ -65,13 +121,66 @@ function Plant({ position, s = 1 }: { position: V3; s?: number }) {
   );
 }
 
-function Lamp({ position, light }: { position: V3; light: React.RefObject<THREE.PointLight | null> }) {
+function Lamp({ position, light, on }: { position: V3; light: React.RefObject<THREE.PointLight | null>; on: boolean }) {
   return (
     <group position={position}>
       <mesh position={[0, 0.04, 0]}><cylinderGeometry args={[0.28, 0.3, 0.08, 16]} /><Mat c={WOOD_D} /></mesh>
       <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.03, 0.03, 1.9, 8]} /><Mat c={WOOD_D} /></mesh>
-      <mesh position={[0, 2.05, 0]} castShadow><cylinderGeometry args={[0.24, 0.42, 0.5, 18, 1, true]} /><meshStandardMaterial color="#FBE8B8" emissive="#F7C873" emissiveIntensity={0.35} side={THREE.DoubleSide} roughness={0.9} /></mesh>
+      <mesh position={[0, 2.05, 0]} castShadow><cylinderGeometry args={[0.24, 0.42, 0.5, 18, 1, true]} /><meshStandardMaterial color={on ? '#FBE8B8' : '#CFC3A6'} emissive="#F7C873" emissiveIntensity={on ? 0.9 : 0} side={THREE.DoubleSide} roughness={0.9} /></mesh>
+      {on && <mesh position={[0, 1.95, 0]}><sphereGeometry args={[0.1, 10, 8]} /><meshBasicMaterial color="#FFF3C4" /></mesh>}
       <pointLight ref={light} position={[0, 1.9, 0]} color="#FFC982" intensity={0} distance={11} decay={1.6} />
+      {/* zona táctil generosa */}
+      <mesh position={[0, 1.2, 0]}><cylinderGeometry args={[0.5, 0.5, 2.4, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+    </group>
+  );
+}
+
+/** Plato extra con el premio o el menú servido. La mascota va hasta él y se lo come. */
+function Plate({ position, served }: { position: V3; served: string | null }) {
+  const M = (c: string, r = 0.8) => <meshStandardMaterial color={c} roughness={r} />;
+  return (
+    <group position={position} scale={1.3}>
+      <mesh position={[0, 0.02, 0]} receiveShadow castShadow><cylinderGeometry args={[0.34, 0.26, 0.04, 24]} />{M('#FBF5E6', 0.4)}</mesh>
+      <mesh position={[0, 0.042, 0]}><cylinderGeometry args={[0.24, 0.24, 0.006, 24]} />{M('#EFE6D2', 0.4)}</mesh>
+      <group position={[0, 0.05, 0]}>
+        {served === 'cookie' && [[-0.08, 0, 0.02], [0.09, 0.03, -0.03], [0, 0.05, 0.08]].map(([x, y, z], i) => (
+          <group key={i} position={[x, y + 0.02, z]} rotation={[0.2 * i, i, 0]}>
+            <mesh castShadow><cylinderGeometry args={[0.1, 0.1, 0.03, 14]} />{M('#D9A662')}</mesh>
+            {[[0.04, 0.03], [-0.04, -0.02], [0, -0.05]].map(([a, b]) => <mesh key={a} position={[a, 0.017, b]}><sphereGeometry args={[0.015, 6, 6]} />{M('#5B3B25')}</mesh>)}
+          </group>
+        ))}
+        {served === 'bone' && (
+          <group position={[0, 0.05, 0]} rotation={[0, 0.5, 0]}>
+            <mesh rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[0.035, 0.035, 0.3, 8]} />{M('#F3EBD8')}</mesh>
+            {[[-0.16, 0.035], [-0.16, -0.035], [0.16, 0.035], [0.16, -0.035]].map(([x, z]) => <mesh key={`${x}${z}`} position={[x, 0, z]} castShadow><sphereGeometry args={[0.055, 10, 8]} />{M('#F3EBD8')}</mesh>)}
+          </group>
+        )}
+        {served === 'fish' && [-0.07, 0.08].map((x, i) => (
+          <group key={x} position={[x, 0.03, i * 0.08 - 0.04]} rotation={[0, 0.6 + i, 0]}>
+            <mesh scale={[1.6, 0.6, 0.8]} castShadow><sphereGeometry args={[0.06, 10, 8]} />{M('#9DB6C9', 0.4)}</mesh>
+            <mesh position={[-0.11, 0, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.4]}><coneGeometry args={[0.045, 0.07, 6]} />{M('#7F9BB0', 0.4)}</mesh>
+          </group>
+        ))}
+        {served === 'bar' && (
+          <group position={[0, 0.04, 0]} rotation={[0, 0.4, 0]}>
+            <mesh castShadow><boxGeometry args={[0.34, 0.07, 0.12]} />{M('#D9B36A')}</mesh>
+            {[-0.12, -0.04, 0.04, 0.12].map((x, i) => <mesh key={x} position={[x, 0.04, (i % 2) * 0.04 - 0.02]}><sphereGeometry args={[0.022, 6, 6]} />{M(i % 2 ? '#5B3B25' : '#F2E3B0')}</mesh>)}
+          </group>
+        )}
+        {served === 'fruit' && (
+          <group position={[0, 0.09, 0]}>
+            <mesh castShadow><sphereGeometry args={[0.1, 14, 12]} />{M('#D94B3F', 0.4)}</mesh>
+            <mesh position={[0.02, 0.11, 0]} rotation={[0, 0, -0.5]} scale={[1, 0.3, 0.6]}><sphereGeometry args={[0.05, 8, 6]} />{M('#6FA85A')}</mesh>
+          </group>
+        )}
+        {served === 'star' && <mesh position={[0, 0.09, 0]} rotation={[0.4, 0.5, 0]} castShadow><octahedronGeometry args={[0.1, 0]} /><meshStandardMaterial color="#F4C542" roughness={0.4} emissive="#F4C542" emissiveIntensity={0.25} /></mesh>}
+        {served === 'stew' && (
+          <group>
+            <mesh position={[0, 0.03, 0]} scale={[1, 0.45, 1]} castShadow><sphereGeometry args={[0.2, 16, 10]} />{M('#B86B3A')}</mesh>
+            {[[0.08, 0.05], [-0.07, 0.02], [0, -0.09], [-0.03, 0.1]].map(([x, z], i) => <mesh key={i} position={[x, 0.1, z]}><sphereGeometry args={[0.03, 8, 6]} />{M(i % 2 ? '#7CB45F' : '#F0A04B')}</mesh>)}
+          </group>
+        )}
+      </group>
     </group>
   );
 }
@@ -268,6 +377,9 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
   const toy = useGame((s) => equippedValue(s.save, 'toy'));
   const rest = useGame((s) => equippedValue(s.save, 'rest'));
   const aqua = useGame((s) => equippedValue(s.save, 'aqua'));
+  const served = useGame((s) => s.served);
+  const toggle = useGame((s) => s.toggleRoom);
+  const flip = (key: 'lampOn' | 'curtainClosed') => (e: any) => { if (e.delta > 8) return; e.stopPropagation(); toggle(key); };
   const L = LAYOUT[species];
   const ground = L.mode === 'ground';
   const command = useGame((s) => s.command);
@@ -280,20 +392,21 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
     <group>
       <Shell wall={room.wall} floor={room.floor} rug={room.rug} showRug={species !== 'fish'} onFloor={onFloor} />
       {species === 'fish'
-        ? <Window position={[-3.98, 2.6, 1.0]} rotation={[0, Math.PI / 2, 0]} sky={sky} />
-        : <group {...tap('window')}><Window position={[species === 'parrot' ? 1.9 : -0.6, 2.55, -3.98]} sky={sky} /></group>}
+        ? <Window position={[-3.98, 2.6, 1.0]} rotation={[0, Math.PI / 2, 0]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} />
+        : <Window position={[species === 'parrot' ? 1.9 : -0.6, 2.55, -3.98]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} onGlass={tap('window').onClick} />}
       <group {...tap('picture')}><Picture position={species === 'fish' ? [2.9, 3.2, -3.98] : [-3.98, 2.7, species === 'cat' ? -1.6 : 0.2]} rotation={species === 'fish' ? undefined : [0, Math.PI / 2, 0]} /></group>
-      <group {...tap('lamp')}><Lamp position={species === 'fish' ? [-3.2, 0, -3.2] : [-3.35, 0, 3.1]} light={lamp} /></group>
+      <group onClick={flip('lampOn')}><Lamp position={species === 'fish' ? [-3.2, 0, -3.2] : [-3.35, 0, 3.1]} light={lamp} on={room.lampOn} /></group>
       <group {...tap('plant')}><Plant position={species === 'fish' ? [3.2, 0, -3.1] : [-3.4, 0, -0.9]} s={1.3} /></group>
       {species === 'fish' && <Plant position={[-3.2, 0, 2.6]} s={0.9} />}
       {ground && (
         <>
           <group {...tap('bed')}><Bed position={L.bed} color={bed ?? (species === 'cat' ? '#E79AB0' : '#7FB8DA')} r={species === 'cat' ? 0.95 : 1.1} /></group>
-          <mesh position={[(L.food[0] + L.water[0]) / 2, 0.012, L.food[2]]} receiveShadow><boxGeometry args={[1.9, 0.024, 0.95]} /><Mat c="#F2C76B" rough={1} /></mesh>
+          <mesh position={[(L.plate![0] + L.water[0]) / 2, 0.012, L.food[2]]} receiveShadow><boxGeometry args={[3.1, 0.024, 1.0]} /><Mat c="#F2C76B" rough={1} /></mesh>
           <group {...tap('food')}><Bowl position={L.food} color={bowl ?? '#D98E6A'} content="#9B6B43" fill={food} /></group>
           <group {...tap('water')}><Bowl position={L.water} color={bowl ? shade(bowl, 0.25) : '#7FB8DA'} content="#7FC4EC" fill={water} /></group>
         </>
       )}
+      {L.plate && <Plate position={L.plate} served={served} />}
       {species === 'cat' && <CatProps tap={tap} />}
       {species === 'parrot' && <ParrotProps name={name} tagColor={tagColor} tap={tap} bowl={bowl} toy={toy} rest={rest} />}
       {species === 'fish' && <Aquarium name={name} tagColor={tagColor} toy={toy} deco={aqua} />}

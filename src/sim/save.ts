@@ -20,7 +20,7 @@ export function createNewSave(now: number): SaveGame {
     credits: ECONOMY.startingCredits,
     inventory: [],
     equipped: {},
-    room: { ...DEFAULT_ROOM.dog, placed: [] },
+    room: { ...DEFAULT_ROOM.dog, placed: [], lampOn: true, curtainClosed: false },
     settings: { ...DEFAULT_SETTINGS },
     lastSimAt: now,
     rewards: { day: dayKey(now), counts: {}, done: {}, total: 0 },
@@ -76,7 +76,7 @@ export function adopt(save: SaveGame, data: AdoptionData, now: number): boolean 
   if (save.activePet) return false;
   const pet = createPet(data, now);
   save.activePet = pet;
-  save.room = { ...DEFAULT_ROOM[pet.species], placed: [] };
+  save.room = { ...DEFAULT_ROOM[pet.species], placed: [], lampOn: true, curtainClosed: false };
   save.messes = [];
   save.equipped = {};
   save.lastSimAt = now;
@@ -184,6 +184,8 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
       floor: color(raw.room?.floor, roomDef.floor),
       rug: color(raw.room?.rug, roomDef.rug),
       placed: Array.isArray(raw.room?.placed) ? raw.room.placed : [],
+      lampOn: raw.room?.lampOn !== false,
+      curtainClosed: !!raw.room?.curtainClosed,
     },
     settings,
     lastSimAt: Math.min(now, num(raw.lastSimAt, now)),

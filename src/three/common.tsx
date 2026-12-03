@@ -17,6 +17,11 @@ export interface Anim {
 /** Posición actual de la mascota: la cámara la sigue suavemente para que sea siempre el centro. */
 export const petFocus = new THREE.Vector3();
 
+/** Posición de la mascota en pantalla (px), para las herramientas de baño que se arrastran sobre ella. */
+export const petScreen = { x: 0, y: 0, r: 80 };
+/** Estado visual del baño por gestos (lo escribe la interfaz, lo lee la escena). */
+export const groomFx = { active: false, foam: 0, wet: 0, tool: null as null | 'soap' | 'hose' | 'dryer', rubbing: false };
+
 export const newAnim = (): Anim => ({ action: 'idle', speed: 0, petted: 0, weak: 0, reduced: false });
 
 export interface PetModelProps {

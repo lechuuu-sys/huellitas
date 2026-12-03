@@ -9,7 +9,7 @@ import { buy, equip, getItem, useConsumable, type ShopResult } from '../sim/shop
 
 export interface SceneEvent {
   id: number;
-  kind: ActionKind | 'attention' | 'happy' | 'grow' | 'goto' | 'interact';
+  kind: ActionKind | 'attention' | 'happy' | 'grow' | 'goto' | 'interact' | 'serve' | 'toy';
   /** Destino (goto) u objeto (interact) elegido por el jugador. */
   point?: [number, number, number];
   target?: string;
@@ -44,6 +44,12 @@ interface GameState {
   toast: Toast | null;
   petting: boolean;
   recovered: boolean;
+  /** Producto de comida servido en el plato, a la espera de que la mascota se lo coma. */
+  served: string | null;
+  clearServed(): void;
+  playWith(id: string): void;
+  toggleRoom(key: 'lampOn' | 'curtainClosed'): void;
+  finishGroom(): void;
   init(): Promise<void>;
   tick(): void;
   adopt(data: AdoptionData): void;
@@ -99,6 +105,30 @@ export const useGame = create<GameState>((set, get) => {
     toast: null,
     petting: false,
     recovered: false,
+    served: null,
+    clearServed() { set({ served: null }); },
+
+    playWith(id) {
+      let res!: ActionResult;
+      mutate((s) => { res = applyAction(s, 'play', now()); });
+      if (res.ok) { set({ event: { id: evId++, kind: 'toy', target: id } }); if (res.reward > 0) toast('🐾', `+${res.reward}`); }
+      else if (res.reason === 'tired') get().say('😴', 'bubble.tired', 3000);
+      else if (res.reason === 'asleep') get().say('💤', 'bubble.asleep', 2500);
+    },
+
+    toggleRoom(key) {
+      mutate((s) => { s.room[key] = !s.room[key]; });
+      sfx.play('tap');
+    },
+
+    finishGroom() {
+      let res!: ActionResult;
+      mutate((s) => { res = applyAction(s, 'clean', now()); if (!res.ok && s.activePet) s.activePet.needs.hygiene = Math.max(s.activePet.needs.hygiene, 95); });
+      emit('happy');
+      sfx.play('ok');
+      if (res.ok && res.reward > 0) toast('🐾', `+${res.reward}`);
+      setTimeout(() => get().say('✨', 'bubble.clean', 3500), 600);
+    },
 
     async init() {
       const idx = await loadIndex();
@@ -165,9 +195,10 @@ export const useGame = create<GameState>((set, get) => {
       mutate((s) => { r = useConsumable(s, id, now()); });
       const kind = getItem(id)?.consumable;
       if (r.ok) {
-        emit(kind === 'flavor' ? 'feed' : kind === 'care' ? 'clean' : 'happy');
+        if (kind === 'care') emit('clean');
+        else { const v = getItem(id)!.value; set({ served: v, event: { id: evId++, kind: 'serve', target: v } }); } // aparece en su plato y va a comérselo
         sfx.play(kind === 'flavor' ? 'feed' : kind === 'care' ? 'clean' : 'ok', get().save.activePet?.species);
-        setTimeout(() => get().say('😋', kind === 'care' ? 'bubble.thanks' : 'bubble.yum', 3000), 1200);
+        setTimeout(() => get().say('😋', kind === 'care' ? 'bubble.thanks' : 'bubble.yum', 3000), kind === 'care' ? 1200 : 4500);
       } else if (r.reason === 'enough') get().say('🍪', 'bubble.enough', 3500);
       else if (r.reason === 'full') get().say('😊', kind === 'flavor' ? 'bubble.full.feed' : 'bubble.full.clean', 3000);
       else if (r.reason === 'asleep') get().say('💤', 'bubble.asleep', 2500);

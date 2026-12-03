@@ -31,6 +31,9 @@ function Product({ item }: { item: Item }) {
             {n > 0 && <button className="btn small primary" onClick={() => use(item.id)}>{t('shop.give')}</button>}
             <button className="btn small" disabled={short > 0} onClick={() => buy(item.id)}>{short > 0 ? t('shop.short', { n: short }) : t('shop.buy')}</button>
           </>
+        ) : item.play ? (
+          owned ? <span className="badge">✓ {t('shop.inroom')}</span>
+            : <button className="btn small" disabled={short > 0} onClick={() => buy(item.id)}>{short > 0 ? t('shop.short', { n: short }) : t('shop.buy')}</button>
         ) : !item.slot ? null : isEquipped(save, item) ? (
           <span className="badge">✓ {t('shop.equipped')}</span>
         ) : owned ? (
@@ -49,10 +52,10 @@ export function Shop({ onClose }: { onClose: () => void }) {
   const save = useGame((s) => s.save);
   const forPet = ITEMS.filter((i) => compatible(i, species)); // nunca se ofrecen productos de otra especie
   const cats = CATEGORIES.filter((c) => forPet.some((i) => i.category === c));
-  const [tab, setTab] = useState<Category | 'mine'>(cats[0]);
+  const [tab, setTab] = useState<Category | 'mine' | 'all'>('all');
   const list = tab === 'mine'
-    ? forPet.filter((i) => (i.slot && i.price > 0 && owns(save, i)) || (i.consumable && countOf(save, i.id) > 0))
-    : forPet.filter((i) => i.category === tab);
+    ? forPet.filter((i) => ((i.slot || i.play) && i.price > 0 && owns(save, i)) || (i.consumable && countOf(save, i.id) > 0))
+    : tab === 'all' ? [] : forPet.filter((i) => i.category === tab);
   return (
     <aside className="sheet card" role="dialog" aria-label={t('shop.title')}>
       <header>
@@ -62,13 +65,20 @@ export function Shop({ onClose }: { onClose: () => void }) {
       </header>
       <p className="muted sheet-note">{t('shop.for', { species: t(`species.${species}`).toLowerCase() })}. {t('shop.live')}</p>
       <nav className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>📋 {t('shop.all')}</button>
         <button role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>🎒 {t('shop.mine')}</button>
         {cats.map((c) => (
           <button key={c} role="tab" aria-selected={tab === c} className={tab === c ? 'on' : ''} onClick={() => setTab(c)}>{CAT_ICON[c]} {t(`cat.${c}`)}</button>
         ))}
       </nav>
       <div className="products">
-        {list.length === 0 && <p className="muted">{t('shop.empty')}</p>}
+        {tab === 'all' && cats.map((c) => (
+          <section key={c} className="shop-section">
+            <h3>{CAT_ICON[c]} {t(`cat.${c}`)}</h3>
+            {forPet.filter((i) => i.category === c).map((i) => <Product key={i.id} item={i} />)}
+          </section>
+        ))}
+        {tab === 'mine' && list.length === 0 && <p className="muted">{t('shop.empty')}</p>}
         {list.map((i) => <Product key={i.id} item={i} />)}
       </div>
     </aside>

@@ -144,6 +144,26 @@ h2 { font-size: 1.45rem; } h3 { font-size: 1.1rem; margin-top: .6rem; }
 .action.shop { border-bottom-color: var(--sun); }
 @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
 
+.shop-section { display: flex; flex-direction: column; gap: .55rem; }
+.shop-section h3 { position: sticky; top: 0; background: var(--white); padding: .35rem 0; z-index: 1; margin: 0; }
+
+/* ── Baño por gestos ── */
+.groom { position: absolute; inset: 0; z-index: 12; pointer-events: none; touch-action: none; }
+.groom > * { pointer-events: auto; }
+.groom-top { position: absolute; top: calc(4.6rem + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(520px, 92%); padding: .7rem 1rem; display: flex; flex-direction: column; gap: .35rem; text-align: center; pointer-events: none; }
+.groom-wrong { color: #A33D34; font-weight: bold; }
+.steps { display: flex; gap: .6rem; }
+.step { flex: 1; display: flex; align-items: center; gap: .35rem; opacity: .45; font-size: 1.3rem; }
+.step.now, .step.done { opacity: 1; }
+.step .bar { flex: 1; }
+.step.done span { color: var(--sage-d); }
+.groom-tray { position: absolute; bottom: calc(.8rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: .6rem .8rem; display: flex; gap: .7rem; align-items: center; }
+.tool { width: 92px; min-height: 92px; border-radius: 22px; background: var(--cream); border: 3px solid rgba(74, 59, 50, .12); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .9rem; touch-action: none; }
+.tool-icon { font-size: 2.6rem; line-height: 1.1; }
+.tool.now { border-color: var(--terra); background: #FCE9DD; animation: bob 1.1s ease-in-out infinite; }
+.tool.held { opacity: .35; animation: none; }
+.tool-cursor { position: fixed; font-size: 4rem; transform: translate(-50%, -60%); pointer-events: none; z-index: 30; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .25)); }
+
 /* ── Mis mascotas ── */
 .slots { flex-direction: column; align-items: center; gap: 1rem; padding: 1rem; overflow-y: auto; }
 .slot-list { width: min(640px, 100%); display: flex; flex-direction: column; gap: .7rem; }
