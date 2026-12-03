@@ -10,6 +10,7 @@ import { DebugPanel } from './DebugPanel';
 import { Vet } from './Vet';
 import { Shop } from './Shop';
 import { Groom } from './Groom';
+import { Album } from './Album';
 import { FULL_THRESHOLD } from '../sim/config';
 
 const NEED_ICON: Record<NeedKey, string> = { food: '🥣', water: '💧', rest: '😴', fun: '🎾', hygiene: '🫧', health: '❤️' };
@@ -100,13 +101,16 @@ export function Hud() {
   const [vet, setVet] = useState(false);
   const [shop, setShop] = useState(false);
   const [groom, setGroom] = useState(false);
+  const [album, setAlbum] = useState(false);
+  const [flash, setFlash] = useState(0);
+  const takePhoto = useGame((s) => s.takePhoto);
   const say = useGame((s) => s.say);
   /** Perro y gato se bañan por gestos; loro y pez mantienen su limpieza directa. */
   const onAction = (a: BarAction) => {
     sfx.unlock();
     if (a === 'clean' && (pet.species === 'dog' || pet.species === 'cat')) {
       if (pet.sleeping) say('💤', 'bubble.asleep', 2500);
-      else if (pet.needs.hygiene >= FULL_THRESHOLD) say('😊', 'bubble.full.clean', 3000);
+      else if (pet.needs.hygiene >= FULL_THRESHOLD) act('clean'); // ya está limpio: dice que no
       else { sfx.play('tap'); setShop(false); setGroom(true); }
       return;
     }
@@ -126,6 +130,8 @@ export function Hud() {
         </div>
         <div className="spacer" />
         <div className="pill credits" aria-label={`${credits} ${t('hud.credits')}`}><Paw /><strong>{credits}</strong></div>
+        <button className="round" aria-label={t('album.photo')} onClick={() => { sfx.unlock(); if (takePhoto()) setFlash(Date.now()); }}>📷</button>
+        <button className="round" aria-label={t('album.title')} onClick={() => { sfx.play('tap'); setAlbum(true); }}>📖</button>
         <button className="round" aria-label={t('slots.back')} onClick={() => { sfx.play('tap'); goHome(); }}>🏠</button>
         <button className="round" aria-label={t('hud.settings')} onClick={() => { sfx.play('tap'); setSettings(true); }}>⚙️</button>
       </header>
@@ -179,6 +185,8 @@ export function Hud() {
       {vet && <Vet onClose={() => setVet(false)} />}
       {shop && <Shop onClose={() => setShop(false)} />}
       {groom && <Groom onClose={() => setGroom(false)} />}
+      {album && <Album onClose={() => setAlbum(false)} />}
+      {flash > 0 && <div className="flash" key={flash} aria-hidden />}
       {__DEBUG__ && <DebugPanel />}
     </div>
   );

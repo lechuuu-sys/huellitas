@@ -38,7 +38,9 @@ export interface Breed {
   name: string;
   /** Rasgo de comportamiento propio de la variedad (texto + modificadores del cerebro). */
   trait: string;
-  energy: number;     // 0.7 tranquilo … 1.3 muy activo
+  energy: number;     // 0.7 tranquilo … 1.4 muy activo
+  /** Cuánto se hace oír (1 = normal). */
+  vocal?: number;
   colors: { name: string; look: Look }[];
   /** Ruta a un modelo GLB profesional. Si existe, sustituye al modelo procedural. */
   model?: string;
@@ -60,15 +62,15 @@ export const BREEDS: Record<Species, Breed[]> = {
       colors: q({ ear: 'floppy', tail: 'fluffy', size: 1.05, snout: 1, legs: 1 }, [['Dorado', '#E2AC5F', '#F4DDAE'], ['Crema', '#EDD6A6', '#FBF0D6'], ['Rojizo', '#C98444', '#E9C08C']]) },
     { id: 'labrador', name: 'Labrador', trait: 'Siempre tiene ganas de comer y jugar', energy: 1.15,
       colors: q({ ear: 'floppy', tail: 'long', size: 1.05, snout: 1, legs: 1 }, [['Amarillo', '#EBCB8E', '#F8E8C4'], ['Chocolate', '#7A4F33', '#946646'], ['Negro', '#3F3A38', '#57504C']]) },
-    { id: 'beagle', name: 'Beagle', trait: 'Lo olfatea absolutamente todo', energy: 1.1,
+    { id: 'beagle', name: 'Beagle', trait: 'Lo olfatea absolutamente todo', energy: 1.1, vocal: 1.3,
       colors: q({ ear: 'long', tail: 'long', size: 0.88, snout: 0.95, legs: 0.8 }, [['Tricolor', '#C2823F', W, { mask: '#4B372A', ears: '#8A5A30' }], ['Limón', '#E5C078', W, { ears: '#D0A255' }]]) },
     { id: 'pastor', name: 'Pastor alemán', trait: 'Atento y muy obediente', energy: 1.05,
       colors: q({ ear: 'pointy', tail: 'fluffy', size: 1.12, snout: 1.15, legs: 1.05 }, [['Fuego y negro', '#C48B4B', '#DDB07A', { mask: '#3B302A', ears: '#3B302A' }], ['Sable', '#A98B63', '#CDB48E', { mask: '#5A4A3A', ears: '#5A4A3A' }]]) },
-    { id: 'husky', name: 'Husky siberiano', trait: 'Aúlla bajito y adora correr', energy: 1.25,
+    { id: 'husky', name: 'Husky siberiano', trait: 'Aúlla bajito y adora correr', energy: 1.25, vocal: 1.6,
       colors: q({ ear: 'pointy', tail: 'curl', size: 1.05, snout: 1.05, legs: 1, eye: '#6EC1E8' }, [['Gris y blanco', W, W, { mask: '#7F8A97', ears: '#7F8A97' }], ['Negro y blanco', W, W, { mask: '#45454B', ears: '#45454B' }], ['Cobre', W, W, { mask: '#B9774A', ears: '#B9774A', eye: '#8A5A33' }]]) },
     { id: 'caniche', name: 'Caniche', trait: 'Aprende trucos enseguida', energy: 1.0,
       colors: q({ ear: 'floppy', tail: 'pom', size: 0.85, snout: 0.9, legs: 1, fluff: true }, [['Blanco', '#F7F3EC', '#FFFFFF'], ['Albaricoque', '#E8B98A', '#F3D2AE'], ['Negro', '#45403E', '#5A5350']]) },
-    { id: 'chihuahua', name: 'Chihuahua', trait: 'Pequeño, valiente y muy mimoso', energy: 0.95,
+    { id: 'chihuahua', name: 'Chihuahua', trait: 'Pequeño y con muchísima energía: corre, juega y ladra', energy: 1.4, vocal: 2.2,
       colors: q({ ear: 'big', tail: 'thin', size: 0.66, snout: 0.7, legs: 0.85 }, [['Canela', '#D9A66B', '#F3DFC0'], ['Crema', '#F0DDB8', '#FBF2DC'], ['Chocolate', '#7C5236', '#D9B48A']]) },
     { id: 'mestizo', name: 'Mestizo', trait: 'Único en el mundo, como cada mestizo', energy: 1.05,
       colors: q({ ear: 'mixed', tail: 'curl', size: 0.95, snout: 0.95, legs: 0.95 }, [['Canela y blanco', '#C99562', W, { ears: '#8E5F38' }], ['Negro y fuego', '#4A423E', '#C99562', { ears: '#3A3330' }], ['Manchitas', W, W, { mask: '#B9896A', ears: '#6E5140' }]]) },
@@ -76,23 +78,23 @@ export const BREEDS: Record<Species, Breed[]> = {
   cat: [
     { id: 'europeo', name: 'Europeo común', trait: 'Curioso y buen explorador', energy: 1.05,
       colors: q({ ear: 'pointy', tail: 'cat', size: 0.82, snout: 0.5, legs: 0.85 }, [['Atigrado gris', '#A3A39F', W, { stripes: '#6F6F6B' }], ['Naranja', '#E69C55', '#FAE3C2', { stripes: '#C9772F' }], ['Negro y blanco', '#3E3B3A', W]]) },
-    { id: 'persa', name: 'Persa', trait: 'Tranquilo; necesita cepillado frecuente', energy: 0.75,
+    { id: 'persa', name: 'Persa', trait: 'Tranquilo; necesita cepillado frecuente', energy: 0.7, vocal: 0.5,
       colors: q({ ear: 'round', tail: 'catfluffy', size: 0.86, snout: 0.3, legs: 0.7, fluff: true, eye: '#E0A33A' }, [['Blanco', '#F8F5EF', '#FFFFFF'], ['Crema', '#EFD9B4', '#FAEED6'], ['Gris azulado', '#9AA3AD', '#C3CAD1']]) },
-    { id: 'siames', name: 'Siamés', trait: 'Muy hablador: maúlla para todo', energy: 1.15,
+    { id: 'siames', name: 'Siamés', trait: 'Muy hablador: maúlla para todo', energy: 1.15, vocal: 2,
       colors: q({ ear: 'big', tail: 'cat', size: 0.8, snout: 0.5, legs: 0.95, eye: '#5DB7E8' }, [['Seal point', '#F1E4CC', '#F7EEDD', { points: '#5B4436', ears: '#5B4436' }], ['Blue point', '#EEEAE3', '#F7F4EE', { points: '#7E8791', ears: '#7E8791' }]]) },
     { id: 'mainecoon', name: 'Maine Coon', trait: 'Un gigante amable al que le gusta trepar', energy: 1.0,
       colors: q({ ear: 'tuft', tail: 'catfluffy', size: 1.0, snout: 0.55, legs: 0.95, fluff: true }, [['Marrón atigrado', '#9A7453', '#E9D6BA', { stripes: '#5F4630' }], ['Rojo', '#D98B4A', '#F6DDBA', { stripes: '#B66A2C' }], ['Humo', '#6F6F73', '#B9B9BD']]) },
-    { id: 'british', name: 'British Shorthair', trait: 'Calmado y muy dormilón', energy: 0.8,
+    { id: 'british', name: 'British Shorthair', trait: 'Calmado y muy dormilón', energy: 0.75, vocal: 0.5,
       colors: q({ ear: 'round', tail: 'cat', size: 0.88, snout: 0.4, legs: 0.75, eye: '#E39A2D' }, [['Azul', '#8E9AA8', '#A9B3BF'], ['Lila', '#B9A9AE', '#D2C6CA'], ['Crema', '#EBD2AE', '#F6E6CD']]) },
     { id: 'ragdoll', name: 'Ragdoll', trait: 'Cariñoso: se relaja en cuanto lo acaricias', energy: 0.85,
       colors: q({ ear: 'pointy', tail: 'catfluffy', size: 0.92, snout: 0.5, legs: 0.85, fluff: true, eye: '#63B6E6' }, [['Seal', '#F4EBDB', '#FFFFFF', { points: '#7A5D4B', ears: '#7A5D4B' }], ['Azul', '#F2EFEA', '#FFFFFF', { points: '#99A2AC', ears: '#99A2AC' }]]) },
   ],
   parrot: [
-    { id: 'guacamayo', name: 'Guacamayo', trait: 'Grande y ruidoso; necesita mucho espacio', energy: 1.15,
+    { id: 'guacamayo', name: 'Guacamayo', trait: 'Grande y ruidoso; necesita mucho espacio', energy: 1.15, vocal: 1.6,
       colors: b({ tail: 1.6, size: 1.15 }, [['Rojo', { base: '#D9483B', wing: '#3F7FC4', belly: '#E8604E', beak: '#F2E6CF', face: '#FBF4EA' }], ['Azul y amarillo', { base: '#3D8BD0', wing: '#2F6FB0', belly: '#F4C542', beak: '#3A3836', face: '#FBF4EA' }]]) },
     { id: 'amazonico', name: 'Loro amazónico', trait: 'Sociable; silba melodías', energy: 1.0,
       colors: b({ tail: 0.7, size: 1.0 }, [['Frente azul', { base: '#5DAE5B', wing: '#3F8F4A', belly: '#79C272', beak: '#4A4643', face: '#F2D34F', crest: undefined }], ['Frente amarilla', { base: '#58A856', wing: '#D9483B', belly: '#7CC474', beak: '#E9DEC8', face: '#F4D03F' }]]) },
-    { id: 'periquito', name: 'Periquito', trait: 'Pequeño, alegre y muy parlanchín', energy: 1.2,
+    { id: 'periquito', name: 'Periquito', trait: 'Pequeño, alegre y muy parlanchín', energy: 1.2, vocal: 1.8,
       colors: b({ tail: 1.1, size: 0.7 }, [['Verde', { base: '#F0DA5A', wing: '#8DBB4E', belly: '#8FCB5B', beak: '#E9B95A', cheek: '#5D6FD0' }], ['Azul', { base: '#F7F7F2', wing: '#9BB6C9', belly: '#5FB3E0', beak: '#E9B95A', cheek: '#5D6FD0' }]]) },
     { id: 'ninfa', name: 'Ninfa', trait: 'Levanta la cresta cuando algo le interesa', energy: 0.95,
       colors: b({ tail: 1.3, size: 0.82 }, [['Gris', { base: '#9C9FA3', wing: '#8A8D91', belly: '#A9ACB0', beak: '#B9B4AA', face: '#F2DC6B', cheek: '#EE8A3C', crest: '#F2DC6B' }], ['Lutino', { base: '#FAF3D0', wing: '#F5EBB5', belly: '#FBF6DE', beak: '#EBD8B8', face: '#F7E27A', cheek: '#EE8A3C', crest: '#F7E27A' }]]) },

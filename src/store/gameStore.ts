@@ -4,12 +4,14 @@ import { advance, advanceActive, ageDay, applyAction, cleanMess, fastForwardSlee
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave, uid, type AdoptionData } from '../sim/save';
 import type { ActionKind, NeedKey, SaveGame, Settings, Species, Stage } from '../sim/types';
 import { kvGet, kvSet, kvSetSync, requestPersistence } from './persistence';
+import { photo } from '../three/common';
+import { MAX_PHOTOS } from '../sim/types';
 import { sfx } from '../audio/sfx';
 import { buy, equip, getItem, useConsumable, type ShopResult } from '../sim/shop';
 
 export interface SceneEvent {
   id: number;
-  kind: ActionKind | 'attention' | 'happy' | 'grow' | 'goto' | 'interact' | 'serve' | 'toy';
+  kind: ActionKind | 'attention' | 'happy' | 'grow' | 'goto' | 'interact' | 'serve' | 'toy' | 'no';
   /** Destino (goto) u objeto (interact) elegido por el jugador. */
   point?: [number, number, number];
   target?: string;
@@ -50,6 +52,9 @@ interface GameState {
   playWith(id: string): void;
   toggleRoom(key: 'lampOn' | 'curtainClosed'): void;
   finishGroom(): void;
+  /** Hace una foto de la escena 3D y la guarda en el álbum. */
+  takePhoto(): boolean;
+  deletePhoto(id: string): void;
   init(): Promise<void>;
   tick(): void;
   adopt(data: AdoptionData): void;
@@ -121,9 +126,30 @@ export const useGame = create<GameState>((set, get) => {
       sfx.play('tap');
     },
 
+    takePhoto() {
+      const data = photo.take?.();
+      const pet = get().save.activePet;
+      if (!data || !pet) return false;
+      mutate((s) => {
+        s.photos.push({ id: uid(), at: now(), data, petId: pet.id, petName: pet.name, day: ageDay(pet) });
+        if (s.photos.length > MAX_PHOTOS) s.photos.splice(0, s.photos.length - MAX_PHOTOS);
+        if (!s.memories.some((m) => m.type === 'first-photo' && m.petId === pet.id)) s.memories.push({ id: uid(), at: now(), type: 'first-photo', petId: pet.id, petName: pet.name });
+      });
+      sfx.play('tap');
+      toast('📷', 'album.saved');
+      return true;
+    },
+
+    deletePhoto(id) { mutate((s) => { s.photos = s.photos.filter((p) => p.id !== id); }); },
+
     finishGroom() {
       let res!: ActionResult;
-      mutate((s) => { res = applyAction(s, 'clean', now()); if (!res.ok && s.activePet) s.activePet.needs.hygiene = Math.max(s.activePet.needs.hygiene, 95); });
+      mutate((s) => {
+        res = applyAction(s, 'clean', now());
+        const pet = s.activePet;
+        if (!res.ok && pet) pet.needs.hygiene = Math.max(pet.needs.hygiene, 95);
+        if (pet && !s.memories.some((m) => m.type === 'first-clean' && m.petId === pet.id)) s.memories.push({ id: uid(), at: now(), type: 'first-clean', petId: pet.id, petName: pet.name });
+      });
       emit('happy');
       sfx.play('ok');
       if (res.ok && res.reward > 0) toast('🐾', `+${res.reward}`);
@@ -199,8 +225,8 @@ export const useGame = create<GameState>((set, get) => {
         else { const v = getItem(id)!.value; set({ served: v, event: { id: evId++, kind: 'serve', target: v } }); } // aparece en su plato y va a comérselo
         sfx.play(kind === 'flavor' ? 'feed' : kind === 'care' ? 'clean' : 'ok', get().save.activePet?.species);
         setTimeout(() => get().say('😋', kind === 'care' ? 'bubble.thanks' : 'bubble.yum', 3000), kind === 'care' ? 1200 : 4500);
-      } else if (r.reason === 'enough') get().say('🍪', 'bubble.enough', 3500);
-      else if (r.reason === 'full') get().say('😊', kind === 'flavor' ? 'bubble.full.feed' : 'bubble.full.clean', 3000);
+      } else if (r.reason === 'enough') { emit('no'); get().say('🙅', 'bubble.enough', 3500); }
+      else if (r.reason === 'full') { emit('no'); get().say('🙅', kind === 'flavor' ? 'bubble.full.feed' : 'bubble.full.clean', 3000); }
       else if (r.reason === 'asleep') get().say('💤', 'bubble.asleep', 2500);
       return r;
     },
@@ -274,8 +300,8 @@ export const useGame = create<GameState>((set, get) => {
         if (res.reward > 0) toast('🐾', `+${res.reward}`);
         if (kind === 'sleep') get().say(pet?.sleeping ? '🌙' : '☀️', pet?.sleeping ? 'bubble.goodnight' : 'bubble.morning', 3000);
         else if (kind !== 'pet') setTimeout(() => get().say('💛', 'bubble.thanks', 3000), 2600);
-      } else if (res.reason === 'full') get().say('😊', `bubble.full.${kind}`, 3000);
-      else if (res.reason === 'tired') get().say('😴', 'bubble.tired', 3000);
+      } else if (res.reason === 'full') { emit('no'); sfx.play('voice', pet?.species); get().say('🙅', `bubble.full.${kind}`, 3000); }
+      else if (res.reason === 'tired') { emit('no'); get().say('😴', 'bubble.tired', 3000); }
       else if (res.reason === 'asleep') get().say('💤', 'bubble.asleep', 2500);
       return res;
     },

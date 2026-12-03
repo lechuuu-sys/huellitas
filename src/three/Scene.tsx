@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Species } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { LAYOUT } from './layout';
-import { petFocus } from './common';
+import { petFocus, petScreen, photo } from './common';
 import { PetActor } from './PetActor';
 import { Room } from './Room';
 
@@ -30,6 +30,34 @@ export function FitFov({ base = 30, refAspect = 1.45 }: { base?: number; refAspe
     cam.fov = aspect >= ref ? base : Math.min(68, THREE.MathUtils.radToDeg(2 * Math.atan(h / aspect)));
     cam.updateProjectionMatrix();
   }, [camera, size, base, refAspect]);
+  return null;
+}
+
+/** Registra la función de captura: dibuja un fotograma y lo reduce a una imagen ligera para el álbum. */
+function PhotoBooth() {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    photo.take = () => {
+      try {
+        gl.render(scene, camera);
+        const src = gl.domElement;
+        // Encuadre 4:3 centrado en la mascota: ella es la protagonista de la foto.
+        const k = src.width / (src.clientWidth || src.width);
+        const ch = Math.min(src.height, src.height * 0.62), cw = Math.min(src.width, (ch * 4) / 3);
+        const sx = Math.min(src.width - cw, Math.max(0, petScreen.x * k - cw / 2));
+        const sy = Math.min(src.height - ch, Math.max(0, petScreen.y * k - ch * 0.55));
+        const w = 560, h = 420;
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const g = cv.getContext('2d')!;
+        g.fillStyle = document.body.dataset.time === 'night' ? '#3A4670' : '#EAF1E0';
+        g.fillRect(0, 0, w, h);
+        g.drawImage(src, sx, sy, cw, ch, 0, 0, w, h);
+        return cv.toDataURL('image/jpeg', 0.78);
+      } catch { return null; }
+    };
+    return () => { photo.take = null; };
+  }, [gl, scene, camera]);
   return null;
 }
 
@@ -122,6 +150,7 @@ export function GameScene() {
     >
       {quality === 'auto' && <PerformanceMonitor onDecline={() => setAutoLow(true)} flipflops={2} />}
       <Rig species={species} />
+      <PhotoBooth />
       <World species={species} shadowSize={profile === 'high' ? 2048 : 1024} />
     </Canvas>
   );

@@ -451,3 +451,24 @@ describe('tienda e inventario', () => {
     expect(ITEMS.find((i) => i.id === 'food-basic')!.price).toBe(0);
   });
 });
+
+describe('álbum', () => {
+  it('solo conserva fotos JPEG incrustadas, con un máximo', () => {
+    const s: any = newGame();
+    const ok = 'data:image/jpeg;base64,AAAA';
+    s.photos = [
+      { id: 'a', at: T0, data: ok, petId: 'x', petName: 'Luna', day: 1 },
+      { id: 'b', at: T0, data: 'https://ejemplo.com/foto.jpg', petId: 'x', petName: 'Luna', day: 1 },
+      { id: 'c', at: T0, data: 'data:text/html;base64,AAAA', petId: 'x', petName: 'Luna', day: 1 },
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `n${i}`, at: T0, data: ok, petId: 'x', petName: '<b>Luna</b>', day: 2 })),
+    ];
+    const clean = sanitizeSave(s, T0);
+    expect(clean.photos).toHaveLength(24);
+    expect(clean.photos.every((p) => p.data === ok && !p.petName.includes('<'))).toBe(true);
+  });
+
+  it('registra los momentos importantes', () => {
+    const s = newGame();
+    expect(s.memories.map((m) => m.type)).toEqual(['adoption']);
+  });
+});

@@ -65,6 +65,10 @@ export interface Memory {
   petName: string;
 }
 
+/** Fotografía virtual de la escena 3D (nunca de la cámara del dispositivo). */
+export interface Photo { id: string; at: number; data: string; petId: string; petName: string; day: number }
+export const MAX_PHOTOS = 24;
+
 export interface RoomConfig {
   wall: string;
   floor: string;
@@ -103,6 +107,7 @@ export interface SaveGame {
   /** Consumibles comprados (id → unidades). Los equipables van en `inventory`. */
   consumables: Record<string, number>;
   treats: { day: string; count: number };
+  photos: Photo[];
 }
 
 export const SAVE_VERSION = 1 as const;

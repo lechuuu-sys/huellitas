@@ -24,7 +24,7 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Elemento | Estado | Notas |
 |---|---|---|
 | Animaciones por estado (andar, volar, nadar, comer, dormir, etc.) | 🟡 | Procedurales |
-| Personalidad (6 tipos) y energía por variedad | 🟡 | Modifican ritmo, velocidad y acercamientos |
+| Personalidad (6 tipos) y carácter por variedad | 🟡 | Los cachorros corren más y paran menos; al crecer se vuelven pausados. Cada raza tiene energía y «voz» propias (el chihuahua corre, juega y ladra mucho; el persa es tranquilo y callado). Dicen que no con la cabeza cuando rechazan algo |
 | Caricias deslizando el dedo; toque para llamar su atención | ✅ | |
 | Mascota dirigible: tocar el suelo o un objeto la envía allí | ✅ | Ventana (se asoma), planta (olfatea), pelota (juega, tres carreras), cama, cuadro, lámpara, cuencos; gato: rascador y arenero; loro: perchas, rama, gimnasio y bañera; pez: nada al punto tocado del acuario |
 | Cámara que sigue suavemente a la mascota | ✅ | |
@@ -54,10 +54,10 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Elemento | Estado | Notas |
 |---|---|---|
 | Etapas bebé / infante / adulto con cambio físico | ✅ | Tamaño y proporción de cabeza. Faltan animaciones propias por etapa |
-| Registro automático de recuerdos | 🟡 | Se guardan (adopción, primeras veces, cambios de etapa); falta el álbum para verlos |
+| Álbum de recuerdos | ✅ | Botón 📷 para fotografiar la escena 3D (encuadre centrado en la mascota, hasta 24 fotos por partida) y botón 📖 con tres pestañas: fotos, momentos importantes y «Mis recuerdos» para generaciones anteriores (vacío hasta que exista el ciclo de vida) |
 | Vida finita de 28 días | 🟡 | Motor y pruebas listos; falta el ajuste en la interfaz |
 | Pareja, cría, despedida, nueva generación, árbol genealógico | ⬜ | |
-| Álbum con fotos, agenda, resumen semanal, logros | ⬜ | La agenda diaria ya se intuye en las marcas ✓ de los botones |
+| Agenda, resumen semanal y logros | ⬜ | La agenda diaria ya se intuye en las marcas ✓ de los botones |
 
 ## Fase 5 — Optimización y publicación
 

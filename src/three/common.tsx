@@ -4,7 +4,7 @@ import type { Species } from '../sim/types';
 
 /** Acciones que saben representar los modelos. El cerebro (PetActor) decide cuál toca. */
 export type AnimAction =
-  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek';
+  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek' | 'no';
 
 /** Estado de animación compartido entre el cerebro y el modelo (mutable, sin re-render). */
 export interface Anim {
@@ -21,6 +21,9 @@ export const petFocus = new THREE.Vector3();
 export const petScreen = { x: 0, y: 0, r: 80 };
 /** Estado visual del baño por gestos (lo escribe la interfaz, lo lee la escena). */
 export const groomFx = { active: false, foam: 0, wet: 0, tool: null as null | 'soap' | 'hose' | 'dryer', rubbing: false };
+
+/** Captura de la escena para el álbum (la registra la escena, la usa la interfaz). */
+export const photo: { take: null | (() => string | null) } = { take: null };
 
 export const newAnim = (): Anim => ({ action: 'idle', speed: 0, petted: 0, weak: 0, reduced: false });
 

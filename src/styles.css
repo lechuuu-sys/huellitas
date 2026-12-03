@@ -164,6 +164,24 @@ h2 { font-size: 1.45rem; } h3 { font-size: 1.1rem; margin-top: .6rem; }
 .tool.held { opacity: .35; animation: none; }
 .tool-cursor { position: fixed; font-size: 4rem; transform: translate(-50%, -60%); pointer-events: none; z-index: 30; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .25)); }
 
+/* ── Álbum ── */
+.album { width: min(720px, 100%); }
+.album .tabs { padding-top: .6rem; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .7rem; }
+.photo { position: relative; padding: 6px 6px 26px; background: #fff; border-radius: 8px; box-shadow: 0 3px 10px rgba(74, 59, 50, .2); transform: rotate(-1.2deg); }
+.photo:nth-child(even) { transform: rotate(1.4deg); }
+.photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; border-radius: 4px; }
+.photo span { position: absolute; bottom: 5px; left: 0; right: 0; text-align: center; font-size: .78rem; color: var(--ink-soft); }
+.photo-big { margin: 0; display: flex; flex-direction: column; gap: .6rem; }
+.photo-big img { width: 100%; border-radius: 14px; border: 6px solid #fff; box-shadow: 0 3px 12px rgba(74, 59, 50, .2); }
+.photo-big figcaption { text-align: center; color: var(--ink-soft); }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.timeline li { display: flex; gap: .7rem; align-items: center; background: var(--cream); border-radius: 16px; padding: .6rem .8rem; }
+.tl-icon { font-size: 1.7rem; width: 2.2rem; text-align: center; }
+.timeline small { display: block; color: var(--ink-soft); }
+.flash { position: fixed; inset: 0; background: #fff; pointer-events: none; z-index: 40; opacity: 0; animation: flash .45s ease-out; }
+@keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
+
 /* ── Mis mascotas ── */
 .slots { flex-direction: column; align-items: center; gap: 1rem; padding: 1rem; overflow-y: auto; }
 .slot-list { width: min(640px, 100%); display: flex; flex-direction: column; gap: .7rem; }

@@ -6,7 +6,7 @@ import { ALL_NEEDS, clamp, dayKey } from './engine';
 import { BREEDS, PERSONALITIES } from './catalog';
 import { sanitizeShop } from './shop';
 import type { Pet, Personality, SaveGame, Sex, Species } from './types';
-import { SAVE_VERSION } from './types';
+import { MAX_PHOTOS, SAVE_VERSION } from './types';
 
 const SPECIES: Species[] = ['dog', 'cat', 'parrot', 'fish'];
 
@@ -31,6 +31,7 @@ export function createNewSave(now: number): SaveGame {
     messes: [],
     consumables: {},
     treats: { day: dayKey(now), count: 0 },
+    photos: [],
   };
 }
 
@@ -205,6 +206,11 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
       : [],
     consumables: raw.consumables && typeof raw.consumables === 'object' ? { ...raw.consumables } : {},
     treats: { day: str(raw.treats?.day, base.treats.day), count: Math.max(0, Math.floor(num(raw.treats?.count, 0))) },
+    // Solo imágenes JPEG incrustadas y de tamaño razonable: nunca enlaces externos.
+    photos: (Array.isArray(raw.photos) ? raw.photos : [])
+      .filter((p: any) => p && typeof p.data === 'string' && p.data.startsWith('data:image/jpeg;base64,') && p.data.length < 400_000)
+      .slice(-MAX_PHOTOS)
+      .map((p: any) => ({ id: str(p.id, uid()), at: Math.min(now, num(p.at, now)), data: p.data, petId: str(p.petId, ''), petName: cleanName(str(p.petName, '')), day: Math.max(1, Math.floor(num(p.day, 1))) })),
   };
   sanitizeShop(out);
   return out;

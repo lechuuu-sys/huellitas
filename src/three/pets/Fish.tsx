@@ -24,7 +24,7 @@ export function Fish({ look: lk, anim, youth }: PetModelProps) {
     const beat = sleeping ? 1.6 : 4 + a.speed * 7 + (a.action === 'happy' ? 6 : 0);
     const amp = (sleeping ? 0.18 : 0.42 + (a.action === 'happy' ? 0.2 : 0)) * k * (1 - 0.5 * a.weak);
     tail.current.rotation.y = Math.sin(t * beat) * amp;
-    root.current.rotation.y = Math.sin(t * beat - 0.8) * amp * 0.18;
+    root.current.rotation.y = a.action === 'no' ? Math.sin(t * 10) * 0.5 : Math.sin(t * beat - 0.8) * amp * 0.18;
     root.current.rotation.z = a.action === 'attention' ? Math.sin(t * 2) * 0.18 : 0;
     root.current.rotation.x = a.action === 'eat' ? -0.5 : a.action === 'sniff' ? 0.45 : 0;
     const f = 0.5 + Math.sin(t * (sleeping ? 2 : 7)) * 0.35;

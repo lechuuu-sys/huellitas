@@ -128,6 +128,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     if (act === 'happy') { jump = Math.abs(Math.sin(t * 7.5)) * 0.2 * k; wag = 1; wagSpeed = 13; headRx = -0.15; }
     if (act === 'wash') { shake = Math.sin(t * 22) * 0.05 * k; headRx = -0.1; eyeOpen = Math.min(eyeOpen, 0.45); }
     if (act === 'peek') { peek = 1; rootRx = -0.8; headRx = 0.5; headRy = Math.sin(t * 0.9) * 0.45; wag = 0.9; wagSpeed = cat ? 3 : 10; }
+    if (act === 'no') { headRy = Math.sin(t * 10) * 0.55; headRz = 0; headRx = 0.08; eyeOpen = Math.min(eyeOpen, 0.45); wag = 0.1; } // dice que no
     if (a.petted > 0.05) { headRz += Math.sin(t * 3) * 0.12 * a.petted; headRx += -0.12 * a.petted; wag = Math.max(wag, 0.9); wagSpeed = cat ? 3 : 12; eyeOpen = Math.min(eyeOpen, 1 - 0.8 * a.petted); }
     if (a.weak > 0.3) { headRx += 0.18 * a.weak; wag *= 1 - 0.7 * a.weak; }
 
@@ -138,7 +139,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     body.current.rotation.x = damp(body.current.rotation.x, bodyRx, sm, dt);
     body.current.scale.y = 1 + (act === 'sleep' ? Math.sin(t * 1.6) * 0.03 : Math.sin(t * 2.6) * 0.01);
     head.current.rotation.x = damp(head.current.rotation.x, headRx, sm, dt);
-    head.current.rotation.y = damp(head.current.rotation.y, headRy, 6, dt);
+    head.current.rotation.y = damp(head.current.rotation.y, headRy, act === 'no' ? 30 : 6, dt);
     head.current.rotation.z = damp(head.current.rotation.z, headRz, 7, dt);
     head.current.position.y = damp(head.current.position.y, headY + hY, sm, dt);
     tail.current.rotation.y = Math.sin(t * wagSpeed) * wag * k;

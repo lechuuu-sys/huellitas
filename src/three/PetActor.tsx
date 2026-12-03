@@ -199,7 +199,10 @@ export function PetActor() {
     a.reduced = st.save.settings.reducedMotion;
     a.weak = pet.needs.health < 40 ? (40 - pet.needs.health) / 40 : 0;
     a.petted *= Math.exp(-1.3 * dt);
-    const energy = breed.energy * mods.speed * (1 - 0.45 * a.weak) * (stageYouth > 0.6 ? 0.9 : 1);
+    // Los cachorros corren más y paran menos; al crecer se vuelven más pausados. La raza marca el carácter.
+    const energy = breed.energy * mods.speed * (1 - 0.45 * a.weak) * (1 + 0.5 * stageYouth);
+    const calm = (mods.idle / breed.energy) * (1 - 0.5 * stageYouth);
+    const runny = Math.min(0.9, (0.18 + 0.55 * stageYouth) * breed.energy);
 
     const go = (target: THREE.Vector3, run: boolean, then: Then | null = null) => {
       b.state = 'move'; b.target.copy(target); b.from.copy(b.pos); b.u = 0; b.dist = b.pos.distanceTo(target);
@@ -242,6 +245,7 @@ export function PetActor() {
           break;
         case 'attention': go(v(L.front), true, { action: 'attention', dur: 3.6, faceCam: true }); st.say('👋', 'bubble.hello', 2500); break;
         case 'pet': a.petted = 1; break;
+        case 'no': if (!b.groom) { b.script = []; b.kicks = 0; act('no', 1.5, { faceCam: true }); } break;
         case 'goto': {
           b.kicks = 0; b.script = []; if (b.carry) { toyGoal.current[b.carry] = b.pos.clone().setY(0.06); b.carry = null; }
           const p = new THREE.Vector3(...ev.point!);
@@ -378,7 +382,7 @@ export function PetActor() {
         if (L.mode !== 'ground') b.pos.copy(to);
         else b.pos.y = to.y; // p. ej. se sube a su cama
         const th = b.then;
-        if (th) { act(th.action, th.dur, th); if (th.say) st.say(th.say[0], th.say[1], 3500); } else next(rnd(0.6, 2.2) * mods.idle);
+        if (th) { act(th.action, th.dur, th); if (th.say) st.say(th.say[0], th.say[1], 3500); } else next(rnd(0.6, 2.2) * calm);
       }
     } else if (b.state === 'act') {
       a.action = b.action;
@@ -386,7 +390,7 @@ export function PetActor() {
       if (b.timer <= 0) {
         if (b.action === 'eat' && st.served) st.clearServed(); // se ha terminado lo del plato
         if (b.kicks > 1 && b.action === 'happy' && L.mode === 'ground') { b.kicks--; kick(); }
-        else { b.kicks = 0; next(rnd(0.6, 2) * mods.idle); }
+        else { b.kicks = 0; next(rnd(0.6, 2) * calm); }
       }
     } else {
       a.action = 'idle';
@@ -408,9 +412,9 @@ export function PetActor() {
           go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
         } else if (r < 0.34) {
           // paseo por toda la estancia, encadenando dos o tres puntos sin pararse
-          go(randomSpot(), Math.random() < 0.25 * breed.energy);
+          go(randomSpot(), Math.random() < runny);
           const hops = Math.floor(rnd(0, 2.6));
-          for (let i = 0; i < hops; i++) b.script.push(() => go(randomSpot(), false));
+          for (let i = 0; i < hops; i++) b.script.push(() => go(randomSpot(), Math.random() < runny));
         } else if (r < 0.56) {
           // visita por su cuenta un rincón: la ventana, la planta, un juguete…
           const own = toys.filter((x) => x.play !== 'stick');
@@ -425,8 +429,8 @@ export function PetActor() {
         } else if (r < 0.66 && L.mode === 'ground' && n.rest > 30) { b.kicks = 1; kick(); } // juega sola con la pelota
         else if (r < 0.76) act(species === 'cat' || species === 'parrot' ? (Math.random() < 0.6 ? 'groom' : 'sit') : 'sit', rnd(2.5, 5));
         else if (r < 0.76 + 0.09 * mods.approach && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 3, faceCam: true }); }
-        else if (r < 0.93 && now - b.lastVocal > 28 / mods.vocal) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
-        else idle(rnd(1, 2.5) * mods.idle);
+        else if (r < 0.93 && now - b.lastVocal > 28 / (mods.vocal * (breed.vocal ?? 1))) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
+        else idle(rnd(1, 2.5) * calm);
       }
     }
     a.speed = speed;

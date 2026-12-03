@@ -32,6 +32,7 @@ export function Bird({ look: lk, anim, youth }: PetModelProps) {
     if (act === 'wash') { flap = 0.35 + Math.sin(t * 20) * 0.3; puff = 1.08; headRz = Math.sin(t * 14) * 0.15; }
     if (act === 'groom') { headRy = 1.5; headRx = 0.5 + Math.sin(t * 8) * 0.1; flap = 0.3; }
     if (act === 'sit') { puff = 1.04; }
+    if (act === 'no') { headRy = Math.sin(t * 10) * 0.6; headRz = 0; eyeOpen = Math.min(eyeOpen, 0.45); puff = 1.05; }
     if (a.petted > 0.05) { headRx += 0.3 * a.petted; eyeOpen = Math.min(eyeOpen, 1 - 0.85 * a.petted); crestUp = 1; puff = 1.05; }
     if (a.weak > 0.3) { puff = 1.06; headRx += 0.15; }
 
@@ -39,7 +40,7 @@ export function Bird({ look: lk, anim, youth }: PetModelProps) {
     root.current.position.y = bob;
     root.current.scale.setScalar(damp(root.current.scale.x, puff, 6, dt));
     head.current.rotation.x = damp(head.current.rotation.x, headRx, 10, dt);
-    head.current.rotation.y = damp(head.current.rotation.y, headRy, 6, dt);
+    head.current.rotation.y = damp(head.current.rotation.y, headRy, act === 'no' ? 30 : 6, dt);
     head.current.rotation.z = damp(head.current.rotation.z, headRz, 8, dt);
     wingL.current.rotation.z = damp(wingL.current.rotation.z, flap, act === 'fly' ? 60 : 14, dt);
     wingR.current.rotation.z = -wingL.current.rotation.z;
