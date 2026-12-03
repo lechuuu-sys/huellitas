@@ -27,6 +27,7 @@ src/
     PetActor.tsx  "Cerebro": máquina de estados, movimiento, interacción táctil
     pets/         Modelos procedurales (Quadruped, Bird, Fish) + PetModel (selector)
     Stage.tsx     Escenas de bienvenida y vista previa de adopción
+    Walk.tsx      Paseo: calle y parque (escena temporal, solo perros y gatos)
   ui/         Interfaz HTML/CSS: adopción, HUD, ajustes, veterinario, panel de pruebas
   audio/      Efectos sintetizados
   i18n/       Textos (es) y función t()

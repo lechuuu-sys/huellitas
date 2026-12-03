@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, ECONOMY, HOUR, SIM } from '../src/sim/config';
 import {
-  advance, advanceActive, ALL_NEEDS, ageDay, applyAction, cycleComplete, cleanMess, growthScale, fastForwardSleep, spend, stageOf, vetCheck,
+  advance, advanceActive, ALL_NEEDS, ageDay, applyAction, cycleComplete, cleanMess, relievedOutside, growthScale, fastForwardSleep, spend, stageOf, vetCheck,
 } from '../src/sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
 import type { SaveGame, Species } from '../src/sim/types';
@@ -336,7 +336,7 @@ describe('caca y pis', () => {
       s.messes = [];
     }
     expect(total / 10).toBeGreaterThan(1.5);
-    expect(total / 10).toBeLessThan(6);
+    expect(total / 10).toBeLessThan(9);
   });
 
   it('una ausencia larga deja como mucho dos', () => {
@@ -470,5 +470,29 @@ describe('álbum', () => {
   it('registra los momentos importantes', () => {
     const s = newGame();
     expect(s.memories.map((m) => m.type)).toEqual(['adoption']);
+  });
+});
+
+describe('paseo', () => {
+  it('solo perros y gatos salen a pasear; sube la diversión y cansa', () => {
+    const dog = newGame('dog');
+    const before = { ...dog.activePet!.needs };
+    const r = applyAction(dog, 'walk', T0);
+    expect(r.ok).toBe(true);
+    expect(dog.activePet!.needs.fun).toBeGreaterThan(before.fun);
+    expect(dog.activePet!.needs.rest).toBeLessThan(before.rest);
+    expect(applyAction(newGame('cat'), 'walk', T0).ok).toBe(true);
+    expect(applyAction(newGame('parrot'), 'walk', T0).ok).toBe(false);
+    expect(applyAction(newGame('fish'), 'walk', T0).ok).toBe(false);
+  });
+
+  it('el perro hace caca y pis en casa más a menudo que el gato, y menos si ha salido al parque', () => {
+    const count = (sp: Species) => { const s = newGame(sp); let n = 0; for (let h = 1; h <= 240; h++) { advance(s, at(h)); n += s.messes.length; s.messes = []; } return n; };
+    expect(count('dog')).toBeGreaterThan(count('cat') * 1.3);
+    const s = newGame('dog');
+    s.activePet!.peeMeter = 0.95;
+    relievedOutside(s);
+    advance(s, at(1));
+    expect(s.messes).toHaveLength(0);
   });
 });

@@ -4,7 +4,7 @@ import type { Species } from '../sim/types';
 
 /** Acciones que saben representar los modelos. El cerebro (PetActor) decide cuál toca. */
 export type AnimAction =
-  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek' | 'no';
+  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek' | 'no' | 'pee';
 
 /** Estado de animación compartido entre el cerebro y el modelo (mutable, sin re-render). */
 export interface Anim {
@@ -13,6 +13,7 @@ export interface Anim {
   petted: number;    // 1 → recién acariciada; decae a 0
   weak: number;      // 0..1 malestar (salud baja): movimientos más lentos
   reduced: boolean;  // modo de movimiento reducido
+  grumpy: boolean;   // a disgusto (p. ej. un gato de paseo): orejas atrás, ojos entornados, cola baja
 }
 /** Posición actual de la mascota: la cámara la sigue suavemente para que sea siempre el centro. */
 export const petFocus = new THREE.Vector3();
@@ -25,7 +26,7 @@ export const groomFx = { active: false, foam: 0, wet: 0, tool: null as null | 's
 /** Captura de la escena para el álbum (la registra la escena, la usa la interfaz). */
 export const photo: { take: null | (() => string | null) } = { take: null };
 
-export const newAnim = (): Anim => ({ action: 'idle', speed: 0, petted: 0, weak: 0, reduced: false });
+export const newAnim = (): Anim => ({ action: 'idle', speed: 0, petted: 0, weak: 0, reduced: false, grumpy: false });
 
 export interface PetModelProps {
   look: any;

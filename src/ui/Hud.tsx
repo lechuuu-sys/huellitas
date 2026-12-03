@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { ageDay, ALL_NEEDS, needStatus, stageOf } from '../sim/engine';
+import { useEffect, useRef, useState } from 'react';
+import { ageDay, ALL_NEEDS, mostUrgent, needStatus, stageOf } from '../sim/engine';
+import { petScreen } from '../three/common';
 import type { ActionKind, NeedKey, Species } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
@@ -14,7 +15,7 @@ import { Album } from './Album';
 import { FULL_THRESHOLD } from '../sim/config';
 
 const NEED_ICON: Record<NeedKey, string> = { food: '🥣', water: '💧', rest: '😴', fun: '🎾', hygiene: '🫧', health: '❤️' };
-type BarAction = Exclude<ActionKind, 'pet' | 'tidy'>;
+type BarAction = Exclude<ActionKind, 'pet' | 'tidy' | 'walk'>;
 const ACTION_ICON: Record<Species, Record<BarAction, string>> = {
   dog: { feed: '🥣', water: '💧', clean: '🛁', play: '🎾', sleep: '🌙' },
   cat: { feed: '🥣', water: '💧', clean: '✨', play: '🧶', sleep: '🌙' },
@@ -45,6 +46,25 @@ function Needs() {
       })}
     </aside>
   );
+}
+
+const THOUGHT: Record<NeedKey, string> = { food: '🍖', water: '💧', rest: '😴', fun: '🎾', hygiene: '🤢', health: '🤒' };
+
+/** Nube de pensamiento sobre la cabeza de la mascota: muestra con un emoji la necesidad que tiene más baja. */
+function Thought({ hidden }: { hidden: boolean }) {
+  const el = useRef<HTMLDivElement>(null);
+  const need = useGame((s) => { const p = s.save.activePet!; return p.sleeping ? null : mostUrgent(p); });
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      if (el.current) el.current.style.transform = `translate(${petScreen.x + petScreen.r * 0.55}px, ${petScreen.y - petScreen.r * 1.75}px)`;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  if (!need || hidden) return null;
+  return <div ref={el} className="thought" role="status" aria-label={t(`need.${need}`)}><span>{THOUGHT[need]}</span></div>;
 }
 
 function Hearts() {
@@ -104,6 +124,11 @@ export function Hud() {
   const [album, setAlbum] = useState(false);
   const [flash, setFlash] = useState(0);
   const takePhoto = useGame((s) => s.takePhoto);
+  const roomId = useGame((s) => s.save.room.current);
+  const command = useGame((s) => s.command);
+  const startWalk = useGame((s) => s.startWalk);
+  const walker = pet.species === 'dog' || pet.species === 'cat';
+  const other = roomId === 'living' ? 'bedroom' : 'living';
   const say = useGame((s) => s.say);
   /** Perro y gato se bañan por gestos; loro y pez mantienen su limpieza directa. */
   const onAction = (a: BarAction) => {
@@ -128,6 +153,11 @@ export function Hud() {
             <small>{t('hud.day', { n: ageDay(pet) })} · {t(`stage.${stage}`)}</small>
           </div>
         </div>
+        {pet.species !== 'fish' && (
+          <button className="pill room-btn" onClick={() => command('room', { target: other })} aria-label={t('room.go', { room: t(`room.${other}`) })}>
+            <span aria-hidden>🚪</span><strong>{t(`room.${other}`)}</strong>
+          </button>
+        )}
         <div className="spacer" />
         <div className="pill credits" aria-label={`${credits} ${t('hud.credits')}`}><Paw /><strong>{credits}</strong></div>
         <button className="round" aria-label={t('album.photo')} onClick={() => { sfx.unlock(); if (takePhoto()) setFlash(Date.now()); }}>📷</button>
@@ -168,6 +198,13 @@ export function Hud() {
             </button>
           );
         })}
+        {walker && (
+          <button className="action walk" onClick={() => { sfx.unlock(); setShop(false); startWalk(); }}>
+            <span className="action-icon" aria-hidden>🦮</span>
+            <span>{t('action.walk')}</span>
+            {done.walk ? <i className="tick" aria-label="✓">✓</i> : null}
+          </button>
+        )}
         <button className="action vet" onClick={() => { sfx.unlock(); sfx.play('tap'); setVet(true); }}>
           <span className="action-icon" aria-hidden>🩺</span>
           <span>{t('action.vet')}</span>
@@ -179,6 +216,7 @@ export function Hud() {
       </nav>
 
       {toast && <div className="toast" key={toast.id}>{toast.icon === '🐾' ? <Paw size={18} /> : <span aria-hidden>{toast.icon}</span>} {t(toast.text)}</div>}
+      <Thought hidden={groom || shop || album || settings || vet} />
       <Hearts />
       {!tutorialDone && <Tutorial />}
       {settings && <Settings onClose={() => setSettings(false)} />}

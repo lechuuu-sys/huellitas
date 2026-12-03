@@ -7,11 +7,13 @@ import { Adoption } from './ui/Adoption';
 import { Hud } from './ui/Hud';
 import { Logo } from './ui/Logo';
 import { Slots } from './ui/Slots';
+import { WalkScreen } from './three/Walk';
 
 export function App() {
   const ready = useGame((s) => s.ready);
   const hasPet = useGame((s) => !!s.save.activePet);
   const slotId = useGame((s) => s.slotId);
+  const walking = useGame((s) => s.walking);
   const textScale = useGame((s) => s.save.settings.textScale);
   const reduced = useGame((s) => s.save.settings.reducedMotion);
   const sfxOn = useGame((s) => s.save.settings.sfx);
@@ -41,6 +43,7 @@ export function App() {
   if (!ready) return <div className="screen loading"><Logo /><p>{t('app.loading')}</p></div>;
   if (!slotId) return <Slots />;
   if (!hasPet) return <Adoption />;
+  if (walking) return <WalkScreen key={slotId} />;
   return (
     <div className="screen game" key={slotId}>
       <div className="scene"><GameScene /></div>

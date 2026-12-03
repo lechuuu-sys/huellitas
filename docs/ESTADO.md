@@ -11,7 +11,8 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Adopción en pasos: especie, variedad, sexo, color, nombre, identificación, hogar | ✅ | |
 | Tutorial interactivo | 🟡 | 3 pasos (caricia, comida, barras) |
 | Mascota 3D con comportamiento autónomo | ✅ | Modelos procedurales **provisionales** |
-| Estancia única por especie | ✅ | Decorado procedural **provisional** |
+| Vivienda con salón y habitación (perro, gato y loro) | ✅ | Cambio de requisito respecto a la estancia única inicial. Botón 🚪 o tocar la puerta; la mascota cruza por la puerta. Dormir la lleva a la habitación y comer, jugar o asearse, al salón. Muebles nuevos con los que interactúa: sofá, cama grande, armario, mesilla con lámpara y segunda ventana. El pez sigue en una estancia con su acuario |
+| Paseo por la calle y parque (perro y gato) | ✅ | Cambio de requisito respecto a «sin exteriores». Calle con correa, botón para soltarla al llegar, parque con rampa, valla de salto, puente, tocones y banco de madera, otros perros si la mascota es perro, y botón para volver a casa. El perro corre a su árbol, lo huele y hace pis; el gato pasea a disgusto |
 | Identificación con el nombre en 3D | ✅ | Hueso (perro), pez (gato), pipa en la pared (loro), pegatina en el acuario (pez) |
 | Interfaz principal (barra superior, necesidades, acciones) | ✅ | |
 | Seis necesidades con estados, iconos y texto | ✅ | En el pez: calidad del agua y limpieza del acuario |
@@ -31,6 +32,8 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Caca y pis aleatorios, limpiables con un toque | ✅ | Perro: en el suelo; gato: siempre en su arenero; loro: excrementos bajo su percha; pez: residuos en el fondo (también se retiran con «Limpiar»). Sin recoger restan higiene; recogerlos la sube y da recompensa (3 al día) |
 | Lámpara que se enciende y apaga, cortinas que se abren y cierran | ✅ | Cambian la iluminación de la estancia |
 | Movimiento y paseo autónomo | 🟡 | Acelera, frena y gira en curva; recorre toda la estancia encadenando puntos y visita por su cuenta ventana, planta, juguetes y cama. Sigue sin esquivar muebles |
+| Pensamientos con emoji | ✅ | Nube sobre la cabeza con la necesidad más baja: hambre, sed, sueño, ganas de jugar, mal olor o malestar |
+| Lenguaje corporal | 🟡 | Cola rapidísima cuando está emocionado; orejas atentas o pegadas hacia atrás y cola baja cuando algo no le gusta o se encuentra mal |
 | Adelantar el sueño | ✅ | Botón visible mientras duerme: despierta con el descanso lleno; no acelera el crecimiento |
 | Varias partidas («Mis mascotas») | ✅ | Hasta 8 partidas independientes, una mascota activa en cada una; botón 🏠 para volver al inicio y adoptar desde cero |
 | Alimentación | 🟡 | Comida básica con botón o tocando el cuenco. Premios y menús comprados aparecen en un tercer plato y la mascota va a comérselos. Falta: abrir envases, arrastrar, limpiar recipientes, favoritos |

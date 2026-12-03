@@ -90,6 +90,8 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
   const tail = useRef<THREE.Group>(null!);
   const eyes = useRef<THREE.Group>(null!);
   const tongue = useRef<THREE.Mesh>(null!);
+  const earL = useRef<THREE.Group>(null!);
+  const earR = useRef<THREE.Group>(null!);
   const legs = [useRef<THREE.Group>(null!), useRef<THREE.Group>(null!), useRef<THREE.Group>(null!), useRef<THREE.Group>(null!)];
   const phase = useRef(0);
 
@@ -118,19 +120,24 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     let bodyY = 0, bodyRx = 0, rootRx = 0, headRx = 0, headRy = Math.sin(t * 0.45) * 0.14 * k, headRz = Math.sin(t * 0.3) * 0.05, hY = 0;
     let rearFold = 0, splay = 0, peek = 0, wag = cat ? 0.25 : 0.5, wagSpeed = cat ? 1.6 : 5, jump = 0, shake = 0;
     let eyeOpen = blink(t, look.size);
+    let ears = 0, tuck = 0, lift = 0; // lenguaje corporal: orejas (+1 atentas, −1 hacia atrás), cola entre las patas, pata levantada
 
     if (act === 'sit' || act === 'attention' || act === 'groom') { bodyRx = -0.42; rearFold = 1; }
-    if (act === 'attention') { headRz = Math.sin(t * 1.6) * 0.34; wag = 0.9; wagSpeed = 11; headRy = 0; }
+    if (act === 'attention') { headRz = Math.sin(t * 1.6) * 0.34; wag = 0.9; wagSpeed = cat ? 4 : 17; headRy = 0; ears = 1; }
     if (act === 'groom') { headRx = 0.55; headRy = 0.7 + Math.sin(t * 6) * 0.08; }
     if (act === 'eat' || act === 'drink') { headRx = 0.7 + Math.sin(t * (act === 'eat' ? 11 : 7)) * 0.1 * k; hY = -0.12; bodyRx = 0.1; headRy = 0; wag = 0.6; }
     if (act === 'sniff') { headRx = 0.5; hY = -0.08; headRy = Math.sin(t * 5) * 0.28; wag = 0.7; wagSpeed = 8; }
     if (act === 'sleep') { bodyY = -L * 0.8; splay = 1; headRx = 0.3; hY = -0.14; headRz = 0.25; headRy = 0.3; wag = 0; eyeOpen = 0.08; }
-    if (act === 'happy') { jump = Math.abs(Math.sin(t * 7.5)) * 0.2 * k; wag = 1; wagSpeed = 13; headRx = -0.15; }
+    if (act === 'happy') { jump = Math.abs(Math.sin(t * 7.5)) * 0.2 * k; wag = 1.1; wagSpeed = cat ? 5 : 22; headRx = -0.15; ears = 1; } // emocionada: la cola va rapidísima
     if (act === 'wash') { shake = Math.sin(t * 22) * 0.05 * k; headRx = -0.1; eyeOpen = Math.min(eyeOpen, 0.45); }
     if (act === 'peek') { peek = 1; rootRx = -0.8; headRx = 0.5; headRy = Math.sin(t * 0.9) * 0.45; wag = 0.9; wagSpeed = cat ? 3 : 10; }
-    if (act === 'no') { headRy = Math.sin(t * 10) * 0.55; headRz = 0; headRx = 0.08; eyeOpen = Math.min(eyeOpen, 0.45); wag = 0.1; } // dice que no
-    if (a.petted > 0.05) { headRz += Math.sin(t * 3) * 0.12 * a.petted; headRx += -0.12 * a.petted; wag = Math.max(wag, 0.9); wagSpeed = cat ? 3 : 12; eyeOpen = Math.min(eyeOpen, 1 - 0.8 * a.petted); }
-    if (a.weak > 0.3) { headRx += 0.18 * a.weak; wag *= 1 - 0.7 * a.weak; }
+    if (act === 'no') { headRy = Math.sin(t * 10) * 0.55; headRz = 0; headRx = 0.08; eyeOpen = Math.min(eyeOpen, 0.45); wag = 0; ears = -1; tuck = 1; } // dice que no: orejas atrás y cola baja
+    if (act === 'pee') { lift = 1; headRx = -0.1; wag = 0.2; }
+    if (act === 'wash') ears = -0.6;
+    if (act === 'peek' || act === 'sniff') ears = Math.max(ears, 0.6);
+    if (a.grumpy) { ears = -1; tuck = 0.6; eyeOpen = Math.min(eyeOpen, 0.55); wag = cat ? 0.35 : 0.05; wagSpeed = cat ? 7 : 3; headRx += 0.12; }
+    if (a.petted > 0.05) { headRz += Math.sin(t * 3) * 0.12 * a.petted; headRx += -0.12 * a.petted; wag = Math.max(wag, 0.9); wagSpeed = cat ? 3 : 18; ears = Math.max(ears, 0.4); eyeOpen = Math.min(eyeOpen, 1 - 0.8 * a.petted); }
+    if (a.weak > 0.3) { headRx += 0.18 * a.weak; wag *= 1 - 0.7 * a.weak; ears = Math.min(ears, -0.7 * a.weak); tuck = Math.max(tuck, 0.5 * a.weak); }
 
     const sm = 9;
     root.current.position.y = damp(root.current.position.y, bodyY + jump + (moving ? Math.abs(Math.sin(ph)) * 0.04 : 0), sm, dt);
@@ -143,7 +150,13 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     head.current.rotation.z = damp(head.current.rotation.z, headRz, 7, dt);
     head.current.position.y = damp(head.current.position.y, headY + hY, sm, dt);
     tail.current.rotation.y = Math.sin(t * wagSpeed) * wag * k;
-    tail.current.rotation.x = damp(tail.current.rotation.x, act === 'sleep' ? 1.2 : rearFold ? 0.6 : 0, 6, dt);
+    tail.current.rotation.x = damp(tail.current.rotation.x, act === 'sleep' ? 1.2 : tuck ? 1.3 * tuck : rearFold ? 0.6 : 0, 6, dt);
+    // Orejas: atentas se yerguen y se adelantan; a disgusto o con miedo se pegan hacia atrás.
+    const earRx = ears > 0 ? 0.16 * ears : 0.6 * ears, earRz = ears < 0 ? 0.32 * -ears : -0.06 * ears;
+    earL.current.rotation.x = damp(earL.current.rotation.x, earRx + (moving ? Math.sin(ph * 2) * 0.05 : 0), 10, dt);
+    earR.current.rotation.x = earL.current.rotation.x;
+    earL.current.rotation.z = damp(earL.current.rotation.z, -earRz, 10, dt);
+    earR.current.rotation.z = -earL.current.rotation.z;
     eyes.current.scale.y = damp(eyes.current.scale.y, eyeOpen, 30, dt);
     if (tongue.current) tongue.current.visible = !cat && (act === 'happy' || act === 'attention' || act === 'peek' || a.petted > 0.3);
 
@@ -157,6 +170,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
       else if (rearFold && !front) rx = -1.25;
       else if (rearFold && front) rx = 0.32;
       leg.current.rotation.x = damp(leg.current.rotation.x, rx, moving ? 25 : 9, dt);
+      leg.current.rotation.z = damp(leg.current.rotation.z, lift && i === 3 ? -1.0 : 0, 9, dt); // levanta la pata
     });
   });
 
@@ -219,8 +233,8 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
         {[1, -1].map((s) => (
           <mesh key={s} position={[0.235 * s, -0.09, 0.2]} scale={[1, 0.65, 0.4]}><sphereGeometry args={[0.07, 12, 8]} /><meshStandardMaterial color="#F7A1A6" transparent opacity={0.7} roughness={1} /></mesh>
         ))}
-        <Ear type={look.ear === 'mixed' ? 'floppy' : look.ear} side={1} c={earC} inner={look.ear === 'floppy' || look.ear === 'long' || look.ear === 'mixed' ? shade(earC, -0.35) : '#F5B9B4'} />
-        <Ear type={look.ear === 'mixed' ? 'pointy' : look.ear} side={-1} c={earC} inner="#F5B9B4" />
+        <group ref={earL}><Ear type={look.ear === 'mixed' ? 'floppy' : look.ear} side={1} c={earC} inner={look.ear === 'floppy' || look.ear === 'long' || look.ear === 'mixed' ? shade(earC, -0.35) : '#F5B9B4'} /></group>
+        <group ref={earR}><Ear type={look.ear === 'mixed' ? 'pointy' : look.ear} side={-1} c={earC} inner="#F5B9B4" /></group>
       </group>
 
       {/* collar e identificación */}

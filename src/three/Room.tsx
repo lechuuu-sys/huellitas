@@ -56,7 +56,7 @@ function useWoodTexture(base: string) {
   }, [base]);
 }
 
-function Shell({ wall, floor, rug, showRug, onFloor }: { wall: string; floor: string; rug: string; showRug: boolean; onFloor?: (p: THREE.Vector3) => void }) {
+function Shell({ wall, floor, rug, showRug, onFloor, rugAt = [0, 0.02, 0.5] }: { wall: string; floor: string; rug: string; showRug: boolean; onFloor?: (p: THREE.Vector3) => void; rugAt?: V3 }) {
   const wood = useWoodTexture(floor);
   return (
     <group>
@@ -72,7 +72,7 @@ function Shell({ wall, floor, rug, showRug, onFloor }: { wall: string; floor: st
       <mesh position={[0, 1.15, -3.985]}><boxGeometry args={[8, 0.07, 0.04]} /><Mat c={shade(wall, -0.16)} /></mesh>
       <mesh position={[-3.985, 1.15, 0]}><boxGeometry args={[0.04, 0.07, 8]} /><Mat c={shade(wall, -0.2)} /></mesh>
       {showRug && (
-        <group position={[0, 0.02, 0.5]} onClick={(e) => { if (onFloor && e.delta <= 8) { e.stopPropagation(); onFloor(e.point); } }}>
+        <group position={rugAt} onClick={(e) => { if (onFloor && e.delta <= 8) { e.stopPropagation(); onFloor(e.point); } }}>
           <mesh receiveShadow><cylinderGeometry args={[1.9, 1.9, 0.04, 40]} /><Mat c={rug} rough={1} /></mesh>
           <mesh position={[0, 0.006, 0]}><cylinderGeometry args={[1.45, 1.45, 0.04, 40]} /><Mat c={shade(rug, 0.3)} rough={1} /></mesh>
           <mesh position={[0, 0.012, 0]}><cylinderGeometry args={[0.9, 0.9, 0.04, 32]} /><Mat c={rug} rough={1} /></mesh>
@@ -220,6 +220,70 @@ function Bowl({ position, color, content, fill }: { position: V3; color: string;
   );
 }
 
+// ───────────── Muebles de la vivienda ─────────────
+
+function Sofa({ position }: { position: V3 }) {
+  const c = '#8FA7B8';
+  return (
+    <group position={position} rotation={[0, Math.PI / 2, 0]}>
+      <mesh position={[0, 0.3, 0]} castShadow receiveShadow><boxGeometry args={[2.5, 0.5, 1.0]} /><Mat c={c} rough={1} /></mesh>
+      <mesh position={[0, 0.85, -0.42]} castShadow><boxGeometry args={[2.5, 0.8, 0.26]} /><Mat c={shade(c, -0.08)} rough={1} /></mesh>
+      {[-1.33, 1.33].map((x) => <mesh key={x} position={[x, 0.5, 0]} castShadow><boxGeometry args={[0.24, 0.9, 1.0]} /><Mat c={shade(c, -0.12)} rough={1} /></mesh>)}
+      {[-0.62, 0.62].map((x) => <mesh key={x} position={[x, 0.6, 0.06]} scale={[1, 0.3, 1]} castShadow><sphereGeometry args={[0.58, 16, 10]} /><Mat c={shade(c, 0.12)} rough={1} /></mesh>)}
+      <mesh position={[-0.85, 0.95, -0.2]} rotation={[0.3, 0.2, 0.2]} castShadow><boxGeometry args={[0.5, 0.5, 0.16]} /><Mat c="#D98E6A" rough={1} /></mesh>
+      <mesh position={[0.9, 0.95, -0.2]} rotation={[0.3, -0.2, -0.15]} castShadow><boxGeometry args={[0.5, 0.5, 0.16]} /><Mat c="#F2C76B" rough={1} /></mesh>
+    </group>
+  );
+}
+
+function Door({ position, rotation }: { position: V3; rotation?: V3 }) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, 1.3, 0.02]}><boxGeometry args={[1.5, 2.7, 0.08]} /><Mat c="#FBF5E6" /></mesh>
+      <mesh position={[0, 1.25, 0.07]}><boxGeometry args={[1.25, 2.5, 0.06]} /><Mat c={WOOD} /></mesh>
+      {[0.65, 1.85].map((y) => <mesh key={y} position={[0, y, 0.105]}><boxGeometry args={[0.9, 0.9, 0.02]} /><Mat c={shade(WOOD, 0.12)} /></mesh>)}
+      <mesh position={[0.45, 1.25, 0.14]}><sphereGeometry args={[0.07, 10, 8]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
+      <mesh position={[0, 0.02, 0.6]} receiveShadow><boxGeometry args={[1.3, 0.03, 0.8]} /><Mat c="#9CAF88" rough={1} /></mesh>
+    </group>
+  );
+}
+
+function BigBed({ position }: { position: V3 }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.2, 0]} castShadow receiveShadow><boxGeometry args={[3.0, 0.4, 2.7]} /><Mat c={WOOD_D} /></mesh>
+      <mesh position={[0, 0.55, 0.05]} castShadow receiveShadow><boxGeometry args={[2.85, 0.34, 2.55]} /><Mat c="#FBF5E6" rough={1} /></mesh>
+      <mesh position={[0, 0.74, 0.55]} castShadow><boxGeometry args={[2.9, 0.1, 1.6]} /><Mat c="#A9D3EA" rough={1} /></mesh>
+      <mesh position={[0, 1.0, -1.38]} castShadow><boxGeometry args={[3.0, 1.9, 0.16]} /><Mat c={WOOD} /></mesh>
+      {[-0.75, 0.75].map((x) => <mesh key={x} position={[x, 0.82, -0.85]} scale={[1, 0.35, 0.62]} castShadow><sphereGeometry args={[0.55, 16, 10]} /><Mat c="#FFFFFF" rough={1} /></mesh>)}
+    </group>
+  );
+}
+
+function Wardrobe({ position }: { position: V3 }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 1.5, 0]} castShadow receiveShadow><boxGeometry args={[0.9, 3.0, 2.3]} /><Mat c={WOOD} /></mesh>
+      {[-0.58, 0.58].map((z) => (
+        <group key={z} position={[0.46, 1.5, z]}>
+          <mesh><boxGeometry args={[0.03, 2.75, 1.08]} /><Mat c={shade(WOOD, 0.14)} /></mesh>
+          <mesh position={[0.03, 0, -Math.sign(z) * 0.42]}><sphereGeometry args={[0.05, 8, 8]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Nightstand({ position }: { position: V3 }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.35, 0]} castShadow receiveShadow><boxGeometry args={[0.8, 0.7, 0.6]} /><Mat c={WOOD} /></mesh>
+      <mesh position={[0, 0.42, 0.305]}><boxGeometry args={[0.66, 0.2, 0.02]} /><Mat c={shade(WOOD, 0.14)} /></mesh>
+      <mesh position={[0, 0.42, 0.33]}><sphereGeometry args={[0.035, 8, 8]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
+    </group>
+  );
+}
+
 // ───────────── Decorados por especie ─────────────
 
 function CatProps({ tap }: { tap: (t: string) => any }) {
@@ -243,8 +307,29 @@ function CatProps({ tap }: { tap: (t: string) => any }) {
   );
 }
 
-function ParrotProps({ name, tagColor, tap, bowl, toy, rest }: { name: string; tagColor: string; tap: (t: string) => any; bowl?: string; toy?: string; rest?: string }) {
+function ParrotCage({ tap, rest }: { tap: (t: string) => any; rest?: string }) {
   const cage = rest ?? '#C9B27C';
+  const bar = (p: V3, len: number, r = 0.045) => <mesh position={p} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[r, r * 0.9, len, 8]} /><Mat c={WOOD} rough={1} /></mesh>;
+  return (
+    <>
+      {/* jaula de descanso (abierta: el ave entra y sale libremente) */}
+      <group position={[-2.6, 0, -2.6]} {...tap('bed')}>
+        <mesh position={[0, 0.5, 0]} castShadow receiveShadow><cylinderGeometry args={[0.75, 0.75, 1.0, 20]} /><Mat c="#E8DCC6" /></mesh>
+        <mesh position={[0, 1.04, 0]}><cylinderGeometry args={[0.8, 0.8, 0.08, 24]} /><Mat c={WOOD_D} /></mesh>
+        {Array.from({ length: 14 }, (_, i) => {
+          const a = (i / 14) * Math.PI * 2 + 0.35;
+          if (Math.abs(a - Math.PI * 0.25 - 0.35) < 0.45) return null; // puerta abierta hacia la estancia
+          return <mesh key={i} position={[Math.cos(a) * 0.74, 1.78, Math.sin(a) * 0.74]}><cylinderGeometry args={[0.012, 0.012, 1.4, 5]} /><Mat c={cage} rough={0.4} metalness={0.4} /></mesh>;
+        })}
+        <mesh position={[0, 2.5, 0]}><sphereGeometry args={[0.76, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color={cage} wireframe roughness={0.4} metalness={0.4} /></mesh>
+        {rest && <mesh position={[0, 1.12, 0]} scale={[1, 0.25, 1]}><sphereGeometry args={[0.6, 18, 10]} /><Mat c={shade(rest, 0.45)} rough={1} /></mesh>}
+        {bar([0, 1.68, 0], 1.3, 0.04)}
+      </group>
+    </>
+  );
+}
+
+function ParrotProps({ name, tagColor, tap, bowl, toy }: { name: string; tagColor: string; tap: (t: string) => any; bowl?: string; toy?: string }) {
   const bar = (p: V3, len: number, r = 0.045) => <mesh position={p} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[r, r * 0.9, len, 8]} /><Mat c={WOOD} rough={1} /></mesh>;
   return (
     <>
@@ -268,19 +353,6 @@ function ParrotProps({ name, tagColor, tap, bowl, toy, rest }: { name: string; t
         <mesh position={[0.2, 0.95, 0]}><cylinderGeometry args={[0.006, 0.006, 0.5, 4]} /><Mat c="#8C6642" /></mesh>
         <mesh position={[0.2, 0.68, 0]} castShadow><sphereGeometry args={[0.09, 12, 10]} /><Mat c={toy ?? '#F2C76B'} rough={0.3} metalness={0.3} /></mesh>
         {['#E2604A', '#7FB8DA', '#9CAF88'].map((c, i) => <mesh key={c} position={[-0.25, 0.9 - i * 0.12, 0]} castShadow><boxGeometry args={[0.11, 0.1, 0.11]} /><Mat c={c} /></mesh>)}
-      </group>
-      {/* jaula de descanso (abierta: el ave entra y sale libremente) */}
-      <group position={[-2.6, 0, -2.6]} {...tap('bed')}>
-        <mesh position={[0, 0.5, 0]} castShadow receiveShadow><cylinderGeometry args={[0.75, 0.75, 1.0, 20]} /><Mat c="#E8DCC6" /></mesh>
-        <mesh position={[0, 1.04, 0]}><cylinderGeometry args={[0.8, 0.8, 0.08, 24]} /><Mat c={WOOD_D} /></mesh>
-        {Array.from({ length: 14 }, (_, i) => {
-          const a = (i / 14) * Math.PI * 2 + 0.35;
-          if (Math.abs(a - Math.PI * 0.25 - 0.35) < 0.45) return null; // puerta abierta hacia la estancia
-          return <mesh key={i} position={[Math.cos(a) * 0.74, 1.78, Math.sin(a) * 0.74]}><cylinderGeometry args={[0.012, 0.012, 1.4, 5]} /><Mat c={cage} rough={0.4} metalness={0.4} /></mesh>;
-        })}
-        <mesh position={[0, 2.5, 0]}><sphereGeometry args={[0.76, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color={cage} wireframe roughness={0.4} metalness={0.4} /></mesh>
-        {rest && <mesh position={[0, 1.12, 0]} scale={[1, 0.25, 1]}><sphereGeometry args={[0.6, 18, 10]} /><Mat c={shade(rest, 0.45)} rough={1} /></mesh>}
-        {bar([0, 1.68, 0], 1.3, 0.04)}
       </group>
       {/* bañera para el baño voluntario */}
       <group position={[0.3, 0, 1.5]} {...tap('bath')}>
@@ -388,28 +460,54 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
     onClick: (e: any) => { if (e.delta > 8) return; e.stopPropagation(); if (L.targets[target]?.effect) useGame.getState().act(L.targets[target].effect!); else command('interact', { target }); },
   });
   const onFloor = species === 'fish' ? undefined : (p: THREE.Vector3) => command('goto', { point: [p.x, 0, p.z] });
+  const cur = species === 'fish' ? 'living' : room.current;
+  const goRoom = (target: 'living' | 'bedroom') => (e: any) => { if (e.delta > 8) return; e.stopPropagation(); command('room', { target }); };
+  const picture = (position: V3, rotation?: V3) => <Picture position={position} rotation={rotation} />;
   return (
     <group>
-      <Shell wall={room.wall} floor={room.floor} rug={room.rug} showRug={species !== 'fish'} onFloor={onFloor} />
-      {species === 'fish'
-        ? <Window position={[-3.98, 2.6, 1.0]} rotation={[0, Math.PI / 2, 0]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} />
-        : <Window position={[species === 'parrot' ? 1.9 : -0.6, 2.55, -3.98]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} onGlass={tap('window').onClick} />}
-      <group {...tap('picture')}><Picture position={species === 'fish' ? [2.9, 3.2, -3.98] : [-3.98, 2.7, species === 'cat' ? -1.6 : 0.2]} rotation={species === 'fish' ? undefined : [0, Math.PI / 2, 0]} /></group>
-      <group onClick={flip('lampOn')}><Lamp position={species === 'fish' ? [-3.2, 0, -3.2] : [-3.35, 0, 3.1]} light={lamp} on={room.lampOn} /></group>
-      <group {...tap('plant')}><Plant position={species === 'fish' ? [3.2, 0, -3.1] : [-3.4, 0, -0.9]} s={1.3} /></group>
-      {species === 'fish' && <Plant position={[-3.2, 0, 2.6]} s={0.9} />}
-      {ground && (
+      <Shell wall={room.wall} floor={room.floor} rug={room.rug} showRug={species !== 'fish'} onFloor={onFloor} rugAt={cur === 'bedroom' ? [0.6, 0.02, 1.6] : undefined} />
+      {species === 'fish' ? (
         <>
-          <group {...tap('bed')}><Bed position={L.bed} color={bed ?? (species === 'cat' ? '#E79AB0' : '#7FB8DA')} r={species === 'cat' ? 0.95 : 1.1} /></group>
-          <mesh position={[(L.plate![0] + L.water[0]) / 2, 0.012, L.food[2]]} receiveShadow><boxGeometry args={[3.1, 0.024, 1.0]} /><Mat c="#F2C76B" rough={1} /></mesh>
-          <group {...tap('food')}><Bowl position={L.food} color={bowl ?? '#D98E6A'} content="#9B6B43" fill={food} /></group>
-          <group {...tap('water')}><Bowl position={L.water} color={bowl ? shade(bowl, 0.25) : '#7FB8DA'} content="#7FC4EC" fill={water} /></group>
+          <Window position={[-3.98, 2.6, 1.0]} rotation={[0, Math.PI / 2, 0]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} />
+          {picture([2.9, 3.2, -3.98])}
+          <group onClick={flip('lampOn')}><Lamp position={[-3.2, 0, -3.2]} light={lamp} on={room.lampOn} /></group>
+          <Plant position={[3.2, 0, -3.1]} s={1.3} />
+          <Plant position={[-3.2, 0, 2.6]} s={0.9} />
+          <Aquarium name={name} tagColor={tagColor} toy={toy} deco={aqua} />
+        </>
+      ) : cur === 'living' ? (
+        <>
+          <Window position={[species === 'parrot' ? 1.3 : -0.6, 2.55, -3.98]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} onGlass={tap('window').onClick} />
+          {picture([-3.98, 3.0, -2.2], [0, Math.PI / 2, 0])}
+          <group {...tap('sofa')}><Sofa position={[-3.3, 0, -2.2]} /></group>
+          <group onClick={flip('lampOn')}><Lamp position={[-3.35, 0, 3.1]} light={lamp} on={room.lampOn} /></group>
+          <group {...tap('plant')}><Plant position={[-3.4, 0, -0.3]} s={1.3} /></group>
+          <group onClick={goRoom('bedroom')}><Door position={[3.3, 0, -3.98]} /></group>
+          {ground && (
+            <>
+              <mesh position={[(L.plate![0] + L.water[0]) / 2, 0.012, L.food[2]]} receiveShadow><boxGeometry args={[3.1, 0.024, 1.0]} /><Mat c="#F2C76B" rough={1} /></mesh>
+              <group {...tap('food')}><Bowl position={L.food} color={bowl ?? '#D98E6A'} content="#9B6B43" fill={food} /></group>
+              <group {...tap('water')}><Bowl position={L.water} color={bowl ? shade(bowl, 0.25) : '#7FB8DA'} content="#7FC4EC" fill={water} /></group>
+            </>
+          )}
+          {L.plate && <Plate position={L.plate} served={served} />}
+          {species === 'cat' && <CatProps tap={tap} />}
+          {species === 'parrot' && <ParrotProps name={name} tagColor={tagColor} tap={tap} bowl={bowl} toy={toy} />}
+        </>
+      ) : (
+        <>
+          <Window position={[-1.0, 2.55, -3.98]} sky={sky} closed={room.curtainClosed} onCurtain={flip('curtainClosed')} onGlass={tap('window2').onClick} />
+          {picture([3.4, 3.1, -3.98])}
+          <group {...tap('bigbed')}><BigBed position={[1.6, 0, -2.5]} /></group>
+          <group {...tap('wardrobe')}><Wardrobe position={[-3.5, 0, -0.9]} /></group>
+          <Nightstand position={[-0.55, 0, -3.55]} />
+          <group onClick={flip('lampOn')} position={[-0.55, 0.7, -3.55]} scale={0.42}><Lamp position={[0, 0, 0]} light={lamp} on={room.lampOn} /></group>
+          <group onClick={goRoom('living')}><Door position={[-3.98, 0, 2.7]} rotation={[0, Math.PI / 2, 0]} /></group>
+          <Plant position={[3.4, 0, 2.9]} s={1.1} />
+          {ground && <group {...tap('bed')}><Bed position={L.bed} color={bed ?? (species === 'cat' ? '#E79AB0' : '#7FB8DA')} r={species === 'cat' ? 0.95 : 1.1} /></group>}
+          {species === 'parrot' && <ParrotCage tap={tap} rest={rest} />}
         </>
       )}
-      {L.plate && <Plate position={L.plate} served={served} />}
-      {species === 'cat' && <CatProps tap={tap} />}
-      {species === 'parrot' && <ParrotProps name={name} tagColor={tagColor} tap={tap} bowl={bowl} toy={toy} rest={rest} />}
-      {species === 'fish' && <Aquarium name={name} tagColor={tagColor} toy={toy} deco={aqua} />}
     </group>
   );
 }

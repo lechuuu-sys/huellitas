@@ -84,14 +84,14 @@ function step(save: SaveGame, t: number, dt: number, floors: Floors) {
   }
 
   // Caca y pis: medidores que se llenan con el tiempo (más despacio dormida) y con algo de azar.
-  const wm = (resting ? WASTE.asleepMult : 1) * h;
+  const wm = (resting ? WASTE.asleepMult : 1) * h * WASTE.speciesMult[pet.species];
   pet.poopMeter += wm / WASTE.poopEveryH;
   if (hasPee(pet.species)) pet.peeMeter += wm / WASTE.peeEveryH;
   for (const type of ['poop', 'pee'] as const) {
     const key = type === 'poop' ? 'poopMeter' : 'peeMeter';
     if (pet[key] < 1) continue;
     if (save.messes.length >= floors.maxMess) { pet[key] = 1; continue; }
-    save.messes.push({ id: messId(t), type, at: t + dt, pos: null });
+    save.messes.push({ id: messId(t), type, at: t + dt, pos: null, room: save.room.current });
     pet[key] = -Math.random() * WASTE.jitter;
   }
   if (save.messes.length && !inGrace) n.hygiene = clamp(n.hygiene - save.messes.length * WASTE.hygienePerHour * h, Math.min(floors.need, n.hygiene));
@@ -207,7 +207,8 @@ export function applyAction(save: SaveGame, kind: ActionKind, now: number): Acti
   if (kind === 'feed' && n.food >= FULL_THRESHOLD) return { ok: false, reason: 'full' };
   if (kind === 'water' && n.water >= FULL_THRESHOLD) return { ok: false, reason: 'full' };
   if (kind === 'clean' && n.hygiene >= FULL_THRESHOLD) return { ok: false, reason: 'full' };
-  if (kind === 'play' && n.rest < TOO_TIRED_TO_PLAY) return { ok: false, reason: 'tired' };
+  if ((kind === 'play' || kind === 'walk') && n.rest < TOO_TIRED_TO_PLAY) return { ok: false, reason: 'tired' };
+  if (kind === 'walk' && pet.species !== 'dog' && pet.species !== 'cat') return { ok: false, reason: 'no-pet' }; // solo perros y gatos salen a pasear
 
   const eff = ACTION_EFFECT[kind] as Partial<Record<NeedKey, number>>;
   for (const k of Object.keys(eff) as NeedKey[]) n[k] = clamp(n[k] + (eff[k] ?? 0));
@@ -291,4 +292,10 @@ export function cleanMess(save: SaveGame, id: string, now: number): number | nul
   save.messes.splice(i, 1);
   if (save.activePet) save.activePet.needs.hygiene = clamp(save.activePet.needs.hygiene + WASTE.hygieneOnClean);
   return grantReward(save, 'tidy', now);
+}
+
+/** En el parque el perro hace sus necesidades fuera: al volver tarda más en hacerlas en casa. */
+export function relievedOutside(save: SaveGame) {
+  const pet = save.activePet;
+  if (pet) { pet.peeMeter = -0.4; pet.poopMeter = Math.min(pet.poopMeter, 0); }
 }

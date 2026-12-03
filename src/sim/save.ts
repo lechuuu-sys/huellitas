@@ -20,7 +20,7 @@ export function createNewSave(now: number): SaveGame {
     credits: ECONOMY.startingCredits,
     inventory: [],
     equipped: {},
-    room: { ...DEFAULT_ROOM.dog, placed: [], lampOn: true, curtainClosed: false },
+    room: { ...DEFAULT_ROOM.dog, placed: [], lampOn: true, curtainClosed: false, current: 'living' },
     settings: { ...DEFAULT_SETTINGS },
     lastSimAt: now,
     rewards: { day: dayKey(now), counts: {}, done: {}, total: 0 },
@@ -77,7 +77,7 @@ export function adopt(save: SaveGame, data: AdoptionData, now: number): boolean 
   if (save.activePet) return false;
   const pet = createPet(data, now);
   save.activePet = pet;
-  save.room = { ...DEFAULT_ROOM[pet.species], placed: [], lampOn: true, curtainClosed: false };
+  save.room = { ...DEFAULT_ROOM[pet.species], placed: [], lampOn: true, curtainClosed: false, current: 'living' };
   save.messes = [];
   save.equipped = {};
   save.lastSimAt = now;
@@ -187,6 +187,7 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
       placed: Array.isArray(raw.room?.placed) ? raw.room.placed : [],
       lampOn: raw.room?.lampOn !== false,
       curtainClosed: !!raw.room?.curtainClosed,
+      current: raw.room?.current === 'bedroom' && activePet?.species !== 'fish' ? 'bedroom' : 'living',
     },
     settings,
     lastSimAt: Math.min(now, num(raw.lastSimAt, now)),
@@ -202,7 +203,7 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
     tutorialDone: !!raw.tutorialDone,
     messes: activePet && Array.isArray(raw.messes)
       ? raw.messes.filter((m: any) => m && typeof m.id === 'string' && (m.type === 'poop' || m.type === 'pee')).slice(0, 4)
-          .map((m: any) => ({ id: m.id, type: m.type, at: Math.min(now, num(m.at, now)), pos: Array.isArray(m.pos) && m.pos.length === 3 && m.pos.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? m.pos : null }))
+          .map((m: any) => ({ id: m.id, type: m.type, at: Math.min(now, num(m.at, now)), pos: Array.isArray(m.pos) && m.pos.length === 3 && m.pos.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? m.pos : null, room: m.room === 'bedroom' ? 'bedroom' : 'living' }))
       : [],
     consumables: raw.consumables && typeof raw.consumables === 'object' ? { ...raw.consumables } : {},
     treats: { day: str(raw.treats?.day, base.treats.day), count: Math.max(0, Math.floor(num(raw.treats?.count, 0))) },

@@ -125,6 +125,7 @@ export function PetActor() {
   const stageYouth = useGame((s) => Math.round(youthOf(s.save.activePet!) * 10) / 10);
 
   const toyColor = useGame((s) => equippedValue(s.save, 'toy'));
+  const roomId = useGame((s) => (s.save.activePet!.species === 'fish' ? 'living' : s.save.room.current));
   const inventory = useGame((s) => s.save.inventory);
   const toys = useMemo(() => ownedToys(useGame.getState().save), [inventory]); // eslint-disable-line react-hooks/exhaustive-deps
   const toyRefs = useRef<Record<string, THREE.Group | null>>({});
@@ -145,6 +146,7 @@ export function PetActor() {
   const brain = useRef<Brain>(null!);
   if (!brain.current) {
     const sleeping = useGame.getState().save.activePet!.sleeping;
+    if (sleeping && L.doors && useGame.getState().save.room.current !== 'bedroom') useGame.getState().setRoom('bedroom');
     const start = sleeping ? v(L.bed) : v(L.center);
     brain.current = {
       pos: start, heading: 0.6, pitch: 0, state: sleeping ? 'act' : 'idle', action: sleeping ? 'sleep' : 'idle', timer: sleeping ? Infinity : 1.2,
@@ -213,6 +215,7 @@ export function PetActor() {
     };
     const idle = (dur: number) => { b.state = 'idle'; b.action = 'idle'; b.timer = dur; b.face = null; b.faceCam = false; };
     const randomSpot = () => {
+      if (L.mode === 'perch' && L.doors && st.save.room.current === 'bedroom') { const ks = Object.values(L.targets).filter((t) => t.room === 'bedroom'); return Math.random() < 0.6 ? v(ks[Math.floor(Math.random() * ks.length)].stand) : new THREE.Vector3(rnd(-2, 2.5), 0, rnd(0, 2.8)); }
       if (L.spots.length && (L.mode === 'perch' || Math.random() < 0.3)) return v(L.spots[Math.floor(Math.random() * L.spots.length)]);
       return new THREE.Vector3(rnd(L.bounds.min[0], L.bounds.max[0]), rnd(L.bounds.min[1], L.bounds.max[1]), rnd(L.bounds.min[2], L.bounds.max[2]));
     };
@@ -223,6 +226,14 @@ export function PetActor() {
       if (b.kicks > 1) sfx.play('play', species);
     };
     const mark = (p: THREE.Vector3) => { if (marker.current) { marker.current.position.set(p.x, L.mode === 'swim' ? p.y : p.y + 0.03, p.z); markerT.current = 0; } };
+    /** Lleva a la mascota (y la vista) a la estancia donde está lo que va a usar: entra por la puerta. */
+    const inRoom = (r: 'living' | 'bedroom') => {
+      if (!L.doors || st.save.room.current === r) return;
+      st.setRoom(r);
+      b.pos.copy(v(L.doors[r])); b.spd = 0; b.script = []; b.kicks = 0;
+      b.heading = r === 'living' ? 0 : Math.PI / 2;
+    };
+    const here = L.doors ? st.save.room.current : 'living';
     /** Al terminar un paso: continúa el guion en curso (p. ej. pasear el palo) o queda libre. */
     const next = (dur: number) => { const f = b.script.shift(); if (f) f(); else idle(dur); };
     const toyPos = (id: string) => toyRefs.current[id]?.position.clone().setY(0) ?? v(L.center);
@@ -234,17 +245,27 @@ export function PetActor() {
     if (ev && ev.id !== lastEvent.current) {
       lastEvent.current = ev.id;
       switch (ev.kind) {
-        case 'feed': b.kicks = 0; b.script = []; go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI }); break;
+        case 'feed': inRoom('living'); b.kicks = 0; b.script = []; go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI }); break;
         case 'water':
+          inRoom('living');
           if (L.mode === 'swim') act('happy', 2.6); else go(stand(L.water), true, { action: 'drink', dur: 2.6, face: Math.PI });
           break;
-        case 'clean': go(v(L.wash), false, { action: 'wash', dur: 3.8, faceCam: true }); break;
+        case 'clean': inRoom('living'); go(v(L.wash), false, { action: 'wash', dur: 3.8, faceCam: true }); break;
         case 'play':
+          inRoom('living');
           if (L.mode === 'ground') { b.kicks = 3; kick(); }
           else go(v(L.toy), true, { action: 'happy', dur: 2.4, faceCam: L.mode === 'perch' });
           break;
         case 'attention': go(v(L.front), true, { action: 'attention', dur: 3.6, faceCam: true }); st.say('👋', 'bubble.hello', 2500); break;
         case 'pet': a.petted = 1; break;
+        case 'room': { // va hasta la puerta y pasa a la otra estancia
+          const r = ev.target as 'living' | 'bedroom';
+          if (!L.doors || r === here) break;
+          b.kicks = 0;
+          go(v(L.doors[here]), true);
+          b.script = [() => { inRoom(r); go(v(L.center), false); }];
+          break;
+        }
         case 'no': if (!b.groom) { b.script = []; b.kicks = 0; act('no', 1.5, { faceCam: true }); } break;
         case 'goto': {
           b.kicks = 0; b.script = []; if (b.carry) { toyGoal.current[b.carry] = b.pos.clone().setY(0.06); b.carry = null; }
@@ -259,6 +280,7 @@ export function PetActor() {
         case 'interact': {
           const tg = L.targets[ev.target!];
           if (!tg) break;
+          inRoom(tg.room ?? 'living');
           b.kicks = 0; b.script = [];
           const p = v(tg.stand);
           go(p, true, { action: tg.action ?? 'sniff', dur: tg.dur ?? 3, face: tg.face, say: [tg.icon, `bubble.at.${ev.target}`] });
@@ -267,12 +289,13 @@ export function PetActor() {
         }
         case 'grow': case 'happy': if (!b.groom) act('happy', 1.8, { faceCam: true }); break;
         case 'serve': { // el producto aparece en su plato: va hasta allí y se lo come
-          b.kicks = 0; b.script = [];
+          inRoom('living'); b.kicks = 0; b.script = [];
           const at = L.plate ? (L.mode === 'ground' ? stand(L.plate) : v(L.plate)) : v(L.food);
           go(at, true, { action: 'eat', dur: 3.4, face: Math.PI });
           break;
         }
         case 'toy': {
+          inRoom('living');
           const id = ev.target!;
           const play = toys.find((x) => x.id === id)?.play;
           b.kicks = 0; b.script = []; b.carry = null;
@@ -307,6 +330,7 @@ export function PetActor() {
     b.age += dt;
     const pending = st.save.messes.find((m) => !m.pos);
     if (pending && b.age < 1.5) st.placeMess(pending.id, messSpot(species, null)); // lo que ocurrió con la app cerrada ya está ahí
+    else if (pending && species === 'cat' && here !== 'living') st.placeMess(pending.id, messSpot(species, null));
     else if (pending && !b.mess && !pet.sleeping && b.state === 'idle') {
       b.mess = pending.id;
       const spot = v(messSpot(species, b.pos));
@@ -324,12 +348,12 @@ export function PetActor() {
     if (b.mess && b.state === 'idle') b.mess = null; // se interrumpió: lo reintenta después
 
     // ── 1c) Baño por gestos: se sienta en la zona de aseo hasta que termina ──
-    if (groomFx.active && !b.groom) { b.groom = true; b.script = []; b.kicks = 0; go(v(L.wash), true, { action: 'sit', dur: Infinity, faceCam: true }); }
+    if (groomFx.active && !b.groom) { inRoom('living'); b.groom = true; b.script = []; b.kicks = 0; go(v(L.wash), true, { action: 'sit', dur: Infinity, faceCam: true }); }
     if (!groomFx.active && b.groom) { b.groom = false; act('wash', 1.2, { faceCam: true }); b.script = [() => act('happy', 1.4, { faceCam: true })]; }
 
     // ── 2) Sueño (sincronizado con la simulación: también cubre el despertar automático) ──
     const goingToBed = b.state === 'move' && b.then?.action === 'sleep';
-    if (pet.sleeping && b.action !== 'sleep' && !goingToBed) go(v(L.bed), false, { action: 'sleep', dur: Infinity });
+    if (pet.sleeping && b.action !== 'sleep' && !goingToBed) { inRoom('bedroom'); go(v(L.bed), false, { action: 'sleep', dur: Infinity }); }
     if (!pet.sleeping && (b.action === 'sleep' || goingToBed)) act('happy', 1.2, { faceCam: true });
 
     // ── 3) Movimiento ──
@@ -407,9 +431,9 @@ export function PetActor() {
           else if (r < 0.25) go(v(L.bed), false, { action: 'sit', dur: rnd(2, 4) }); // se esconde entre las plantas
           else { go(randomSpot(), false); b.then = null; }
         } else if ((n.food < 35 || n.water < 35) && r < 0.35) {
-          go(stand(n.food < n.water ? L.food : L.water), false, { action: 'sit', dur: 3.5, faceCam: true });
+          if (here === 'living') go(stand(n.food < n.water ? L.food : L.water), false, { action: 'sit', dur: 3.5, faceCam: true }); else act('sit', 3);
         } else if ((n.rest < 30 || night) && r < 0.5) {
-          go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
+          if (here === 'bedroom' || !L.doors) go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); else go(v(L.targets.sofa?.stand ?? L.center), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
         } else if (r < 0.34) {
           // paseo por toda la estancia, encadenando dos o tres puntos sin pararse
           go(randomSpot(), Math.random() < runny);
@@ -417,8 +441,8 @@ export function PetActor() {
           for (let i = 0; i < hops; i++) b.script.push(() => go(randomSpot(), Math.random() < runny));
         } else if (r < 0.56) {
           // visita por su cuenta un rincón: la ventana, la planta, un juguete…
-          const own = toys.filter((x) => x.play !== 'stick');
-          const keys = Object.keys(L.targets).filter((k) => !L.targets[k].effect && k !== 'bed');
+          const own = here === 'living' ? toys.filter((x) => x.play !== 'stick') : [];
+          const keys = Object.keys(L.targets).filter((k) => !L.targets[k].effect && (L.targets[k].room ?? 'living') === here);
           if (own.length && Math.random() < 0.35) {
             const ty = own[Math.floor(Math.random() * own.length)];
             go(toyPos(ty.id).add(new THREE.Vector3(0.45, 0, 0.45)), false, { action: 'sniff', dur: rnd(2, 3.5) });
@@ -426,7 +450,7 @@ export function PetActor() {
             const tg = L.targets[keys[Math.floor(Math.random() * keys.length)]];
             go(v(tg.stand), false, { action: tg.action ?? 'sniff', dur: (tg.dur ?? 3) * rnd(0.6, 1), face: tg.face });
           } else go(randomSpot(), false);
-        } else if (r < 0.66 && L.mode === 'ground' && n.rest > 30) { b.kicks = 1; kick(); } // juega sola con la pelota
+        } else if (r < 0.66 && L.mode === 'ground' && n.rest > 30 && here === 'living') { b.kicks = 1; kick(); } // juega sola con la pelota
         else if (r < 0.76) act(species === 'cat' || species === 'parrot' ? (Math.random() < 0.6 ? 'groom' : 'sit') : 'sit', rnd(2.5, 5));
         else if (r < 0.76 + 0.09 * mods.approach && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 3, faceCam: true }); }
         else if (r < 0.93 && now - b.lastVocal > 28 / (mods.vocal * (breed.vocal ?? 1))) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
@@ -505,12 +529,12 @@ export function PetActor() {
         {/* zona táctil generosa para dedos pequeños */}
         {species !== 'fish' && <mesh position={[0, 0.55, 0.1]}><sphereGeometry args={[0.75, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>}
       </group>
-      <Messes species={species} />
+      <Messes species={species} room={roomId} />
       {toys.map((ty) => {
         const p = L.toySpots[ty.play!] ?? L.center;
         return (
-          <group key={ty.id} ref={(g) => { toyRefs.current[ty.id] = g; }} position={p} scale={1.25}
-            onClick={(e) => { if (e.delta > 8) return; e.stopPropagation(); sfx.unlock(); useGame.getState().playWith(ty.id); }}>
+          <group key={ty.id} ref={(g) => { toyRefs.current[ty.id] = g; }} position={p} scale={1.25} visible={roomId === 'living'}
+            onClick={(e) => { if (e.delta > 8 || roomId !== 'living') return; e.stopPropagation(); sfx.unlock(); useGame.getState().playWith(ty.id); }}>
             <ToyModel play={ty.play!} />
             <mesh position={[0, 0.3, 0]}><sphereGeometry args={[0.5, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
           </group>
@@ -521,7 +545,7 @@ export function PetActor() {
         <meshBasicMaterial color="#FFFFFF" transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       {L.mode === 'ground' && (
-        <mesh ref={ball} position={[L.toy[0], 0.2, L.toy[2]]} castShadow onClick={(e) => { e.stopPropagation(); sfx.unlock(); useGame.getState().act('play'); }}>
+        <mesh ref={ball} visible={roomId === 'living'} position={[L.toy[0], 0.2, L.toy[2]]} castShadow onClick={(e) => { if (roomId !== 'living') return; e.stopPropagation(); sfx.unlock(); useGame.getState().act('play'); }}>
           <sphereGeometry args={[0.2, 18, 14]} />
           <meshStandardMaterial color={toyColor ?? (species === 'cat' ? '#E79AB0' : '#E2604A')} roughness={0.6} />
         </mesh>
@@ -543,13 +567,13 @@ function messSpot(species: string, from: THREE.Vector3 | null): V3 {
   return [from ? from.x : rnd(-2.2, 2.2), 0.02, from ? from.z : rnd(-0.5, 2.6)];
 }
 
-function Messes({ species }: { species: string }) {
+function Messes({ species, room }: { species: string; room: string }) {
   const messes = useGame((s) => s.save.messes);
   const tidy = useGame((s) => s.tidy);
   const small = species === 'fish' ? 0.35 : species === 'parrot' ? 0.55 : species === 'cat' ? 0.7 : 1;
   return (
     <>
-      {messes.filter((m) => m.pos).map((m) => (
+      {messes.filter((m) => m.pos && (m.room ?? 'living') === room).map((m) => (
         <group key={m.id} position={m.pos!} scale={small} onClick={(e) => { if (e.delta > 8) return; e.stopPropagation(); sfx.unlock(); tidy(m.id); }}>
           {m.type === 'pee' ? (
             <mesh receiveShadow userData={{ mess: true }} scale={[1, 1, 0.8]}><cylinderGeometry args={[0.36, 0.38, 0.015, 20]} /><meshStandardMaterial color={species === 'cat' ? '#C9B98A' : '#F0DC6E'} roughness={0.15} transparent opacity={0.85} /></mesh>

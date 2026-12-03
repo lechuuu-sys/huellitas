@@ -61,9 +61,9 @@ add({ id: 'toy-ladder', name: 'Escalera de madera', desc: 'Para trepar peldaño 
 
 // ── Equipables ──
 colors('toy', 'toys', P.basicToy, ALL, '🎾', 'Juguete', 'Un juguete de otro color para sus ratos de juego.', [['azul', '#5FA8E0'], ['verde', '#7CC36A'], ['amarillo', '#F4D03F'], ['morado', '#9B7BD4']]);
-TAG_COLORS.forEach((c, i) => add({ id: `collar-f${i}`, name: `Identificación básica ${i + 1}`, desc: 'Uno de los colores de adopción.', category: 'collars', price: 0, species: ALL, slot: 'collar', value: c, icon: '🏷️' }));
+TAG_COLORS.forEach((c, i) => add({ id: `collar-f${i}`, name: `Identificación básica ${i + 1}`, desc: 'Uno de los colores de adopción.', category: 'collars', price: 0, species: ALL, slot: 'collar', value: c, icon: '📛' }));
 ([['roja', '#D4433B'], ['azul marino', '#3B5BA9'], ['turquesa', '#2FB3A8'], ['dorada', '#D9A93F'], ['negra', '#4A423E']] as [string, string][]).forEach(([name, value], i) =>
-  add({ id: `collar-${i + 1}`, name: `Identificación ${name}`, desc: 'Su nombre, en un color especial.', category: 'collars', price: P.customCollar, species: ALL, slot: 'collar', value, icon: '🏷️' }));
+  add({ id: `collar-${i + 1}`, name: `Identificación ${name}`, desc: 'Su nombre, en un color especial.', category: 'collars', price: P.customCollar, species: ALL, slot: 'collar', value, icon: '📛' }));
 colors('bed', 'beds', P.specialBed, ['dog', 'cat'], '🛏️', 'Cama', 'Una cama mullida de otro color.', [['rosa', '#E79AB0'], ['verde', '#9CAF88'], ['amarilla', '#F2C76B'], ['lila', '#B79AD9']]);
 colors('bowl', 'bowls', P.decoBowl, ['dog', 'cat', 'parrot'], '🥣', 'Comedero', 'Comedero y bebedero decorados.', [['verde', '#8FBF7A'], ['amarillo', '#F2C76B'], ['rosa', '#E79AB0']]);
 colors('wall', 'deco', P.roomDeco, ALL, '🎨', 'Pared', 'Pinta las paredes de la estancia.', [['azul cielo', '#CFE3EE'], ['rosa', '#F1D5D8'], ['menta', '#D3E8D6'], ['lila', '#DDD3EC'], ['melocotón', '#F5DCC3']]);

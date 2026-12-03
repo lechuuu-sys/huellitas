@@ -1,17 +1,17 @@
 import { create } from 'zustand';
 import { DAY, HOUR } from '../sim/config';
-import { advance, advanceActive, ageDay, applyAction, cleanMess, fastForwardSleep, mostUrgent, stageOf, vetCheck, type ActionResult, type VetResult } from '../sim/engine';
+import { advance, advanceActive, ageDay, applyAction, cleanMess, fastForwardSleep, relievedOutside, mostUrgent, stageOf, vetCheck, type ActionResult, type VetResult } from '../sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave, uid, type AdoptionData } from '../sim/save';
 import type { ActionKind, NeedKey, SaveGame, Settings, Species, Stage } from '../sim/types';
 import { kvGet, kvSet, kvSetSync, requestPersistence } from './persistence';
 import { photo } from '../three/common';
-import { MAX_PHOTOS } from '../sim/types';
+import { MAX_PHOTOS, type RoomId } from '../sim/types';
 import { sfx } from '../audio/sfx';
 import { buy, equip, getItem, useConsumable, type ShopResult } from '../sim/shop';
 
 export interface SceneEvent {
   id: number;
-  kind: ActionKind | 'attention' | 'happy' | 'grow' | 'goto' | 'interact' | 'serve' | 'toy' | 'no';
+  kind: ActionKind | 'attention' | 'happy' | 'grow' | 'goto' | 'interact' | 'serve' | 'toy' | 'no' | 'room';
   /** Destino (goto) u objeto (interact) elegido por el jugador. */
   point?: [number, number, number];
   target?: string;
@@ -52,6 +52,11 @@ interface GameState {
   playWith(id: string): void;
   toggleRoom(key: 'lampOn' | 'curtainClosed'): void;
   finishGroom(): void;
+  setRoom(id: RoomId): void;
+  /** Paseo (perros y gatos): la pantalla pasa a la calle y el parque. */
+  walking: boolean;
+  startWalk(): void;
+  endWalk(relieved: boolean): void;
   /** Hace una foto de la escena 3D y la guarda en el álbum. */
   takePhoto(): boolean;
   deletePhoto(id: string): void;
@@ -61,7 +66,7 @@ interface GameState {
   act(kind: ActionKind): ActionResult;
   poke(): void;
   /** El jugador conduce a la mascota: a un punto de la estancia o hacia un objeto. */
-  command(kind: 'goto' | 'interact', payload: { point?: [number, number, number]; target?: string }): void;
+  command(kind: 'goto' | 'interact' | 'room', payload: { point?: [number, number, number]; target?: string }): void;
   vet(): VetResult | null;
   say(icon: string, key: string, ms?: number): void;
   setPetting(v: boolean): void;
@@ -126,6 +131,30 @@ export const useGame = create<GameState>((set, get) => {
       sfx.play('tap');
     },
 
+    setRoom(id) { mutate((s) => { s.room.current = id; }); },
+
+    walking: false,
+    startWalk() {
+      const pet = get().save.activePet;
+      if (!pet) return;
+      if (pet.sleeping) { get().say('💤', 'bubble.asleep', 2500); return; }
+      let res!: ActionResult;
+      mutate((s) => { res = applyAction(s, 'walk', now()); if (res.ok) s.room.current = 'living'; });
+      if (!res.ok) { emit('no'); get().say('😴', 'bubble.tired', 3000); return; }
+      if (res.reward > 0) toast('🐾', `+${res.reward}`);
+      sfx.play('ok');
+      set({ walking: true, bubble: null });
+    },
+    endWalk(relieved) {
+      mutate((s) => {
+        if (relieved) relievedOutside(s);
+        const pet = s.activePet;
+        if (pet && !s.memories.some((m) => m.type === 'first-walk' && m.petId === pet.id)) s.memories.push({ id: uid(), at: now(), type: 'first-walk', petId: pet.id, petName: pet.name });
+      });
+      set({ walking: false, event: null });
+      setTimeout(() => get().say('🏡', 'bubble.home', 3000), 800);
+    },
+
     takePhoto() {
       const data = photo.take?.();
       const pet = get().save.activePet;
@@ -173,6 +202,7 @@ export const useGame = create<GameState>((set, get) => {
 
     goHome() {
       flushSave();
+      set({ walking: false });
       lastStage = null;
       set({ slotId: null, bubble: null, event: null, toast: null });
       persistIndex();
@@ -232,7 +262,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     placeMess(id, pos) {
-      mutate((s) => { const m = s.messes.find((x) => x.id === id); if (m) m.pos = pos; });
+      mutate((s) => { const m = s.messes.find((x) => x.id === id); if (m) { m.pos = pos; if (s.activePet?.species === 'cat') m.room = 'living'; else m.room = s.room.current; } });
     },
 
     tidy(id) {

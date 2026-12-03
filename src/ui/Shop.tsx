@@ -19,7 +19,7 @@ function Product({ item }: { item: Item }) {
   const isColor = item.value.startsWith('#');
   return (
     <div className={`product ${isEquipped(save, item) ? 'on' : ''}`}>
-      <div className="product-preview" style={isColor ? { background: item.value } : undefined} aria-hidden>{isColor ? '' : item.icon}</div>
+      <div className={`product-preview ${isColor ? 'tinted' : ''}`} style={isColor ? { background: item.value } : undefined} aria-hidden><span>{item.icon}</span></div>
       <div className="product-body">
         <strong>{item.name}</strong>
         <small>{item.desc}</small>

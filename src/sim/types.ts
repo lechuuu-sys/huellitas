@@ -7,10 +7,11 @@ export type Stage = 'baby' | 'child' | 'adult';
 export type NeedKey = 'food' | 'water' | 'rest' | 'fun' | 'hygiene' | 'health';
 export type CareNeed = Exclude<NeedKey, 'health'>;
 export type Personality = 'playful' | 'curious' | 'calm' | 'loving' | 'shy' | 'adventurous';
-export type ActionKind = 'feed' | 'water' | 'play' | 'clean' | 'sleep' | 'pet' | 'tidy';
+export type ActionKind = 'feed' | 'water' | 'play' | 'clean' | 'sleep' | 'pet' | 'tidy' | 'walk';
 
 /** Caca o pis pendiente de limpiar. `pos` es null hasta que la mascota lo deja en la estancia. */
-export interface Mess { id: string; type: 'poop' | 'pee'; at: number; pos: [number, number, number] | null }
+export interface Mess { id: string; type: 'poop' | 'pee'; at: number; pos: [number, number, number] | null; room?: RoomId }
+export type RoomId = 'living' | 'bedroom';
 
 export type Needs = Record<NeedKey, number>;
 
@@ -76,6 +77,8 @@ export interface RoomConfig {
   /** Objetos colocados en puntos de anclaje (editor de decoración, fase 3). */
   placed: { item: string; anchor: string; rot: number }[];
   lampOn: boolean;
+  /** Estancia de la vivienda que se está viendo (la mascota está en ella). */
+  current: RoomId;
   curtainClosed: boolean;
 }
 

@@ -62,6 +62,8 @@ export const WASTE = {
   /** Horas despierta, de media, entre una y otra. */
   poopEveryH: 9,
   peeEveryH: 6,
+  /** Los perros necesitan salir más a menudo: sus medidores avanzan más deprisa. */
+  speciesMult: { dog: 1.7, cat: 1, parrot: 1, fish: 1 } as Record<Species, number>,
   /** Dormida, el medidor avanza mucho más despacio. */
   asleepMult: 0.2,
   /** Comer y beber adelantan el momento. */
@@ -88,6 +90,7 @@ export const ACTION_EFFECT = {
   play: { fun: 40, rest: -5, food: -2, hygiene: -2 },
   clean: { hygiene: 50 },
   pet: { fun: 3 },
+  walk: { fun: 35, rest: -10, hygiene: -6, water: -6 },
 } as const;
 /** Por encima de este valor, dar más comida no aporta nada (la sobrealimentación no premia). */
 export const FULL_THRESHOLD = 92;
@@ -96,9 +99,9 @@ export const TOO_TIRED_TO_PLAY = 12;
 // ───────────── Tabla central de economía ─────────────
 export const ECONOMY = {
   startingCredits: 200,
-  reward: { feed: 5, water: 5, play: 6, clean: 6, sleep: 4, pet: 2, tidy: 3 } as Record<ActionKind, number>,
+  reward: { feed: 5, water: 5, play: 6, clean: 6, sleep: 4, pet: 2, tidy: 3, walk: 8 } as Record<ActionKind, number>,
   /** Nº de veces al día que cada acción da recompensa: no se premia repetir sin fin. */
-  rewardLimit: { feed: 2, water: 2, play: 3, clean: 1, sleep: 1, pet: 1, tidy: 3 } as Record<ActionKind, number>,
+  rewardLimit: { feed: 2, water: 2, play: 3, clean: 1, sleep: 1, pet: 1, tidy: 3, walk: 1 } as Record<ActionKind, number>,
   dailyCap: 50,
   prices: {
     basicFood: 0,
