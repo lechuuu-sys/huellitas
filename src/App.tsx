@@ -1,0 +1,50 @@
+import { useEffect } from 'react';
+import { flushSave, useGame } from './store/gameStore';
+import { sfx } from './audio/sfx';
+import { t } from './i18n';
+import { GameScene } from './three/Scene';
+import { Adoption } from './ui/Adoption';
+import { Hud } from './ui/Hud';
+import { Logo } from './ui/Logo';
+import { Slots } from './ui/Slots';
+
+export function App() {
+  const ready = useGame((s) => s.ready);
+  const hasPet = useGame((s) => !!s.save.activePet);
+  const slotId = useGame((s) => s.slotId);
+  const textScale = useGame((s) => s.save.settings.textScale);
+  const reduced = useGame((s) => s.save.settings.reducedMotion);
+  const sfxOn = useGame((s) => s.save.settings.sfx);
+
+  useEffect(() => {
+    void useGame.getState().init();
+    // La simulación NO depende de este temporizador: solo refresca la pantalla.
+    // El estado real se recalcula siempre a partir de la marca temporal guardada.
+    const id = setInterval(() => !document.hidden && useGame.getState().tick(), 5000);
+    const onVis = () => (document.hidden ? flushSave() : useGame.getState().tick());
+    const unlock = () => sfx.unlock();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', flushSave);
+    window.addEventListener('pointerdown', unlock);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', flushSave);
+      window.removeEventListener('pointerdown', unlock);
+    };
+  }, []);
+
+  useEffect(() => { document.documentElement.style.fontSize = `${16 * textScale}px`; }, [textScale]);
+  useEffect(() => { document.body.classList.toggle('reduced', reduced); }, [reduced]);
+  useEffect(() => { sfx.enabled = sfxOn; }, [sfxOn]);
+
+  if (!ready) return <div className="screen loading"><Logo /><p>{t('app.loading')}</p></div>;
+  if (!slotId) return <Slots />;
+  if (!hasPet) return <Adoption />;
+  return (
+    <div className="screen game" key={slotId}>
+      <div className="scene"><GameScene /></div>
+      <Hud />
+    </div>
+  );
+}

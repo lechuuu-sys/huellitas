@@ -1,0 +1,366 @@
+import { describe, expect, it } from 'vitest';
+import { DAY, ECONOMY, HOUR, SIM } from '../src/sim/config';
+import {
+  advance, advanceActive, ALL_NEEDS, ageDay, applyAction, cycleComplete, cleanMess, growthScale, fastForwardSleep, spend, stageOf, vetCheck,
+} from '../src/sim/engine';
+import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
+import type { SaveGame, Species } from '../src/sim/types';
+
+// Reloj simulado: lunes 5 de enero de 2026, 10:00 hora local.
+const T0 = new Date(2026, 0, 5, 10, 0, 0).getTime();
+const at = (h: number) => T0 + h * HOUR;
+
+function newGame(species: Species = 'dog', t = T0): SaveGame {
+  const s = createNewSave(t);
+  adopt(s, { species, breed: '', sex: 'f', colorIdx: 0, name: 'Luna', tagColor: '#D98E6A', personality: 'curious' }, t);
+  return sanitizeSave(s, t);
+}
+const inRange = (s: SaveGame) => ALL_NEEDS.every((k) => s.activePet!.needs[k] >= 0 && s.activePet!.needs[k] <= 100);
+
+describe('necesidades', () => {
+  it('bajan con el tiempo y nunca salen de 0-100', () => {
+    for (const sp of ['dog', 'cat', 'parrot', 'fish'] as Species[]) {
+      const s = newGame(sp);
+      const before = { ...s.activePet!.needs };
+      advance(s, at(4));
+      expect(s.activePet!.needs.food).toBeLessThan(before.food);
+      expect(s.activePet!.needs.water).toBeLessThan(before.water);
+      advanceActive(s, at(24 * 40));
+      expect(inRange(s)).toBe(true);
+    }
+  });
+
+  it('las acciones nunca superan 100 y sobrealimentar no da beneficio ni recompensa', () => {
+    const s = newGame();
+    s.activePet!.needs.food = 80;
+    expect(applyAction(s, 'feed', T0).ok).toBe(true);
+    expect(s.activePet!.needs.food).toBe(100);
+    const credits = s.credits;
+    const again = applyAction(s, 'feed', T0);
+    expect(again).toEqual({ ok: false, reason: 'full' });
+    expect(s.credits).toBe(credits);
+  });
+
+  it('una necesidad baja puntual no daña la salud de inmediato', () => {
+    const s = newGame();
+    Object.assign(s.activePet!.needs, { food: 5, water: 5 });
+    advance(s, at(3));
+    expect(s.activePet!.needs.health).toBe(100);
+  });
+
+  it('la salud baja gradualmente tras un período prolongado, pero nunca de su mínimo', () => {
+    const s = newGame();
+    Object.assign(s.activePet!.needs, { food: 0, water: 0, fun: 0 });
+    advanceActive(s, at(40)); // supera las 36 h de margen
+    expect(s.activePet!.needs.health).toBeLessThan(100);
+    expect(s.activePet!.needs.health).toBeGreaterThan(80);
+    advanceActive(s, at(24 * 30));
+    expect(s.activePet!.needs.health).toBeGreaterThanOrEqual(SIM.healthFloor);
+  });
+
+  it('el descanso se recupera solo durante el horario nocturno', () => {
+    const s = newGame('dog', new Date(2026, 0, 5, 21, 0).getTime());
+    s.activePet!.needs.rest = 30;
+    advance(s, new Date(2026, 0, 6, 5, 0).getTime());
+    expect(s.activePet!.needs.rest).toBeGreaterThan(95);
+  });
+
+  it('ritmo relajado: una sola visita al día basta para mantenerla bien', () => {
+    const s = newGame();
+    for (const a of ['feed', 'water', 'play'] as const) applyAction(s, a, T0); // primera sesión, al adoptar
+    for (let day = 0; day < 30; day++) {
+      const t = new Date(2026, 0, 6 + day, 18, 0).getTime(); // una visita por la tarde
+      advance(s, t); // la app estuvo cerrada el resto del día
+      const before = { ...s.activePet!.needs };
+      expect(Math.min(before.food, before.water, before.fun, before.hygiene)).toBeGreaterThan(25);
+      for (const a of ['feed', 'water', 'play', 'play', 'clean'] as const) applyAction(s, a, t);
+      const n = s.activePet!.needs;
+      expect(n.food).toBeGreaterThan(before.food); // los niveles suben durante la visita
+      expect(n.fun).toBeGreaterThan(before.fun);
+      expect(Math.min(n.food, n.water, n.fun)).toBeGreaterThan(70);
+      expect(n.health).toBeGreaterThan(90);
+    }
+  });
+
+  it('dos días sin visita no dañan la salud', () => {
+    const s = newGame();
+    advance(s, at(30));
+    advance(s, at(54));
+    expect(s.activePet!.needs.health).toBe(100);
+  });
+});
+
+describe('ausencias', () => {
+  it('una ausencia de una semana no hunde las necesidades ni la salud', () => {
+    const s = newGame();
+    advance(s, at(24 * 7));
+    const n = s.activePet!.needs;
+    for (const k of ['food', 'water', 'fun', 'hygiene'] as const) expect(n[k]).toBeGreaterThanOrEqual(SIM.absenceNeedFloor);
+    expect(n.health).toBeGreaterThanOrEqual(100 - SIM.absenceHealthMaxLoss);
+    expect(n.health).toBeGreaterThanOrEqual(SIM.absenceHealthFloor);
+  });
+
+  it('tras una ausencia larga hay período de gracia sin deterioro', () => {
+    const s = newGame();
+    const back = at(24 * 3);
+    advance(s, back);
+    expect(s.activePet!.graceUntil).toBe(back + SIM.graceMs);
+    const food = s.activePet!.needs.food;
+    advance(s, back + HOUR);
+    expect(s.activePet!.needs.food).toBe(food);
+  });
+
+  it('la mascota no crece más de 2 días mientras nadie la ve', () => {
+    const s = newGame();
+    advance(s, at(24 * 20));
+    expect(s.activePet!.activeMs).toBe(SIM.absenceMaxGrowthMs);
+  });
+
+  it('una ausencia de meses nunca deja la salud por debajo del mínimo', () => {
+    const s = newGame();
+    for (let i = 1; i <= 12; i++) advance(s, at(24 * 30 * i));
+    expect(s.activePet!.needs.health).toBeGreaterThanOrEqual(SIM.absenceHealthFloor);
+    expect(inRange(s)).toBe(true);
+  });
+
+  it('el reloj hacia atrás no rompe la partida', () => {
+    const s = newGame();
+    const before = JSON.stringify(s.activePet!.needs);
+    advance(s, T0 - 5 * DAY);
+    expect(JSON.stringify(s.activePet!.needs)).toBe(before);
+    expect(s.lastSimAt).toBe(T0 - 5 * DAY);
+  });
+});
+
+describe('modo vacaciones', () => {
+  it('detiene el deterioro y el reloj de crecimiento', () => {
+    const s = newGame();
+    advanceActive(s, at(24 * 2));
+    s.settings.vacation = true;
+    const needs = JSON.stringify(s.activePet!.needs);
+    const age = s.activePet!.activeMs;
+    advance(s, at(24 * 16));
+    expect(JSON.stringify(s.activePet!.needs)).toBe(needs);
+    expect(s.activePet!.activeMs).toBe(age);
+    s.settings.vacation = false;
+    advanceActive(s, at(24 * 17));
+    expect(s.activePet!.activeMs).toBe(age + DAY);
+  });
+});
+
+describe('crecimiento (7, 14 y 28 días)', () => {
+  it('pasa por bebé, infante y adulto en los días correctos', () => {
+    const s = newGame();
+    expect(stageOf(s.activePet!)).toBe('baby');
+    advanceActive(s, at(24 * 6.5));
+    expect(ageDay(s.activePet!)).toBe(7);
+    expect(stageOf(s.activePet!)).toBe('baby');
+    advanceActive(s, at(24 * 7));
+    expect(ageDay(s.activePet!)).toBe(8);
+    expect(stageOf(s.activePet!)).toBe('child');
+    advanceActive(s, at(24 * 13.5));
+    expect(stageOf(s.activePet!)).toBe('child');
+    advanceActive(s, at(24 * 14));
+    expect(ageDay(s.activePet!)).toBe(15);
+    expect(stageOf(s.activePet!)).toBe('adult');
+  });
+
+  it('el tamaño crece de forma visible y se estabiliza en la edad adulta', () => {
+    const s = newGame();
+    const a = growthScale(s.activePet!);
+    advanceActive(s, at(24 * 7));
+    const b = growthScale(s.activePet!);
+    advanceActive(s, at(24 * 14));
+    const c = growthScale(s.activePet!);
+    advanceActive(s, at(24 * 60));
+    expect(a).toBeLessThan(b);
+    expect(b).toBeLessThan(c);
+    expect(growthScale(s.activePet!)).toBe(c);
+    expect(c).toBe(1);
+  });
+
+  it('vida infinita: permanece adulta; vida finita: el ciclo se completa tras el día 28', () => {
+    const s = newGame();
+    advanceActive(s, at(24 * 27.5));
+    expect(ageDay(s.activePet!)).toBe(28);
+    s.settings.lifeMode = 'finite';
+    expect(cycleComplete(s)).toBe(false);
+    advanceActive(s, at(24 * 28));
+    expect(cycleComplete(s)).toBe(true);
+    expect(s.activePet).not.toBeNull(); // nunca se retira a la mascota automáticamente
+    s.settings.lifeMode = 'infinite';
+    expect(cycleComplete(s)).toBe(false);
+    expect(stageOf(s.activePet!)).toBe('adult');
+  });
+});
+
+describe('economía', () => {
+  it('empieza con 200 Huellitas y no permite gastar más de las disponibles', () => {
+    const s = newGame();
+    expect(s.credits).toBe(200);
+    expect(spend(s, 201)).toBe(false);
+    expect(spend(s, -5)).toBe(false);
+    expect(spend(s, NaN)).toBe(false);
+    expect(s.credits).toBe(200);
+    expect(spend(s, 200)).toBe(true);
+    expect(s.credits).toBe(0);
+    expect(spend(s, 1)).toBe(false);
+  });
+
+  it('las recompensas tienen límite por acción y tope diario', () => {
+    const s = newGame();
+    for (let i = 0; i < 60; i++) {
+      Object.assign(s.activePet!.needs, { food: 10, water: 10, fun: 10, hygiene: 10, rest: 90 });
+      for (const a of ['feed', 'water', 'play', 'clean', 'pet'] as const) applyAction(s, a, T0 + i * 1000);
+    }
+    expect(s.credits - 200).toBeLessThanOrEqual(ECONOMY.dailyCap);
+    expect(s.rewards.counts.feed).toBe(ECONOMY.rewardLimit.feed);
+    const credits = s.credits;
+    Object.assign(s.activePet!.needs, { food: 10 });
+    applyAction(s, 'feed', T0 + DAY); // al día siguiente vuelve a haber recompensa
+    expect(s.credits).toBeGreaterThan(credits);
+  });
+});
+
+describe('persistencia y validación', () => {
+  it('exportar e importar conserva la partida', () => {
+    const s = newGame('cat');
+    advanceActive(s, at(30));
+    const copy = importSave(exportSave(s), at(30));
+    expect(copy).toEqual(s);
+  });
+
+  it('una partida importada nunca tiene más de una mascota activa', () => {
+    const s = newGame();
+    const other = { ...s.activePet!, id: 'otra', name: 'Coco' };
+    const tampered: any = { ...s, activePet: [s.activePet, other] };
+    const clean = sanitizeSave(tampered, T0);
+    expect(clean.activePet!.name).toBe('Luna');
+    expect(clean.archive.map((p) => p.id)).toContain('otra');
+  });
+
+  it('no se puede adoptar otra mascota mientras exista una activa', () => {
+    const s = newGame();
+    const ok = adopt(s, { species: 'cat', breed: 'persa', sex: 'm', colorIdx: 0, name: 'Dos', tagColor: '#9CAF88' }, T0);
+    expect(ok).toBe(false);
+    expect(s.activePet!.name).toBe('Luna');
+  });
+
+  it('corrige valores manipulados o corruptos', () => {
+    const s: any = newGame();
+    s.activePet.needs.food = 9999;
+    s.activePet.needs.health = -40;
+    s.credits = -500;
+    s.lastSimAt = T0 + 99 * DAY;
+    s.activePet.name = '<b>Nombre larguísimo de prueba</b>';
+    const clean = sanitizeSave(s, T0);
+    expect(clean.activePet!.needs.food).toBe(100);
+    expect(clean.activePet!.needs.health).toBe(0);
+    expect(clean.credits).toBe(0);
+    expect(clean.lastSimAt).toBe(T0);
+    expect(clean.activePet!.name.length).toBeLessThanOrEqual(14);
+    expect(clean.activePet!.name).not.toContain('<');
+  });
+
+  it('rechaza archivos ajenos y versiones futuras; migra la versión 0', () => {
+    expect(() => importSave('hola', T0)).toThrow();
+    expect(() => importSave('{"app":"otra"}', T0)).toThrow();
+    expect(() => sanitizeSave({ version: 99 }, T0)).toThrow();
+    const v0 = { pet: newGame().activePet, coins: 77 };
+    const m = sanitizeSave(v0, T0);
+    expect(m.version).toBe(1);
+    expect(m.credits).toBe(77);
+    expect(m.activePet!.name).toBe('Luna');
+  });
+});
+
+describe('veterinario', () => {
+  it('la asistencia básica es gratuita, cura el malestar y deja registro', () => {
+    const s = newGame();
+    s.credits = 0;
+    s.activePet!.needs.health = 20;
+    const r = vetCheck(s, T0)!;
+    expect(r.treated).toBe(true);
+    expect(s.activePet!.needs.health).toBeGreaterThanOrEqual(85);
+    expect(s.credits).toBe(0);
+    expect(s.vetLog).toHaveLength(1);
+    expect(s.vetLog[0].kind).toBe('treatment');
+  });
+
+  it('una mascota sana no recibe tratamiento', () => {
+    const s = newGame();
+    const r = vetCheck(s, T0)!;
+    expect(r.treated).toBe(false);
+    expect(s.activePet!.needs.health).toBe(100);
+    expect(s.vetLog[0].kind).toBe('checkup');
+  });
+});
+
+describe('adelantar el sueño', () => {
+  it('despierta con el descanso lleno, sin hacerla crecer y sin hundir otras necesidades', () => {
+    const s = newGame();
+    s.activePet!.needs.rest = 20;
+    expect(fastForwardSleep(s, T0)).toBe(0); // despierta: no hace nada
+    applyAction(s, 'sleep', T0);
+    const before = { ...s.activePet!.needs };
+    const age = s.activePet!.activeMs;
+    const hours = fastForwardSleep(s, T0);
+    expect(hours).toBeGreaterThan(3);
+    expect(s.activePet!.needs.rest).toBe(100);
+    expect(s.activePet!.sleeping).toBe(false);
+    expect(s.activePet!.activeMs).toBe(age);
+    expect(s.activePet!.needs.food).toBeLessThan(before.food);
+    expect(s.activePet!.needs.food).toBeGreaterThan(before.food - 10);
+    expect(s.lastSimAt).toBe(T0);
+  });
+});
+
+describe('caca y pis', () => {
+  it('aparecen con el tiempo en las cuatro especies, sin pasar del máximo', () => {
+    for (const sp of ['dog', 'cat', 'parrot', 'fish'] as Species[]) {
+      const s = newGame(sp);
+      advanceActive(s, at(24 * 5));
+      expect(s.messes.length).toBe(4);
+      expect(s.messes.some((m) => m.type === 'poop')).toBe(true);
+      if (sp === 'parrot' || sp === 'fish') expect(s.messes.every((m) => m.type === 'poop')).toBe(true);
+    }
+  });
+
+  it('en un día normal hay unas pocas, no una avalancha', () => {
+    const s = newGame();
+    let total = 0;
+    for (let h = 1; h <= 24 * 10; h++) {
+      advance(s, at(h));
+      total += s.messes.length;
+      s.messes = [];
+    }
+    expect(total / 10).toBeGreaterThan(1.5);
+    expect(total / 10).toBeLessThan(6);
+  });
+
+  it('una ausencia larga deja como mucho dos', () => {
+    const s = newGame();
+    advance(s, at(24 * 9));
+    expect(s.messes.length).toBe(2);
+  });
+
+  it('limpiar las retira, sube la higiene y premia con límite diario', () => {
+    const s = newGame();
+    advanceActive(s, at(24 * 5));
+    s.activePet!.needs.hygiene = 50;
+    const t = at(24 * 5);
+    const credits = s.credits;
+    for (const m of [...s.messes]) cleanMess(s, m.id, t);
+    expect(s.messes).toHaveLength(0);
+    expect(s.activePet!.needs.hygiene).toBe(74);
+    expect(s.credits - credits).toBe(9); // 3 premiadas de 4
+    expect(cleanMess(s, 'no-existe', t)).toBeNull();
+  });
+
+  it('comer adelanta el momento', () => {
+    const s = newGame();
+    const before = s.activePet!.poopMeter;
+    applyAction(s, 'feed', T0);
+    expect(s.activePet!.poopMeter).toBeGreaterThan(before);
+  });
+});

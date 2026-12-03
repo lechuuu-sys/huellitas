@@ -1,0 +1,76 @@
+# Estado del proyecto
+
+Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ pendiente
+
+## Fase 1 — Núcleo funcional
+
+| Elemento | Estado | Notas |
+|---|---|---|
+| Arquitectura (motor separado del 3D) | ✅ | |
+| Pantalla de bienvenida con las 4 especies animadas | ✅ | Reaccionan al toque; mensaje educativo por especie |
+| Adopción en pasos: especie, variedad, sexo, color, nombre, identificación, hogar | ✅ | |
+| Tutorial interactivo | 🟡 | 3 pasos (caricia, comida, barras) |
+| Mascota 3D con comportamiento autónomo | ✅ | Modelos procedurales **provisionales** |
+| Estancia única por especie | ✅ | Decorado procedural **provisional** |
+| Identificación con el nombre en 3D | ✅ | Hueso (perro), pez (gato), pipa en la pared (loro), pegatina en el acuario (pez) |
+| Interfaz principal (barra superior, necesidades, acciones) | ✅ | |
+| Seis necesidades con estados, iconos y texto | ✅ | En el pez: calidad del agua y limpieza del acuario |
+| Simulación por marcas temporales, noche, vacaciones, límites de ausencia | ✅ | |
+| Persistencia, recuperación, validación, migraciones, exportar/importar | ✅ | |
+| Una sola mascota activa | ✅ | |
+
+## Fase 2 — Interacción
+
+| Elemento | Estado | Notas |
+|---|---|---|
+| Animaciones por estado (andar, volar, nadar, comer, dormir, etc.) | 🟡 | Procedurales |
+| Personalidad (6 tipos) y energía por variedad | 🟡 | Modifican ritmo, velocidad y acercamientos |
+| Caricias deslizando el dedo; toque para llamar su atención | ✅ | |
+| Mascota dirigible: tocar el suelo o un objeto la envía allí | ✅ | Ventana (se asoma), planta (olfatea), pelota (juega, tres carreras), cama, cuadro, lámpara, cuencos; gato: rascador y arenero; loro: perchas, rama, gimnasio y bañera; pez: nada al punto tocado del acuario |
+| Cámara que sigue suavemente a la mascota | ✅ | |
+| Caca y pis aleatorios, limpiables con un toque | ✅ | Perro: en el suelo; gato: siempre en su arenero; loro: excrementos bajo su percha; pez: residuos en el fondo (también se retiran con «Limpiar»). Sin recoger restan higiene; recogerlos la sube y da recompensa (3 al día) |
+| Adelantar el sueño | ✅ | Botón visible mientras duerme: despierta con el descanso lleno; no acelera el crecimiento |
+| Varias partidas («Mis mascotas») | ✅ | Hasta 8 partidas independientes, una mascota activa en cada una; botón 🏠 para volver al inicio y adoptar desde cero |
+| Alimentación | 🟡 | Botón → la mascota va al comedero y come. Falta: elegir alimento, abrir envase, arrastrar, limpiar recipientes, favoritos |
+| Aseo | 🟡 | Botón → animación con espuma (perro), cepillado con brillos (gato), pulverización (loro), limpieza (pez). Falta la mecánica por gestos paso a paso |
+| Juego | 🟡 | Perro/gato persiguen la pelota; loro va a su zona de juegos; pez cruza el arco. Faltan minijuegos y entrenamiento |
+| Descanso y día-noche | 🟡 | Luz, cielo y lámpara cambian con la hora; duerme en su cama. Falta apagar luces manualmente y sonido ambiente |
+| Sonidos | 🟡 | Sintetizados. Falta música y ambiente |
+
+## Fase 3 — Contenido y economía
+
+| Elemento | Estado | Notas |
+|---|---|---|
+| Cuatro especies y 24 variedades con colores | 🟡 | Diferencias visuales paramétricas; comportamientos propios solo como energía y texto |
+| Créditos, recompensas con límites diarios, tabla de precios | ✅ | Aún no hay en qué gastarlos |
+| Veterinario | 🟡 | Revisión básica gratuita con tratamiento y registro. Falta escena 3D, cartilla completa, vacunas |
+| Tienda, inventario, objetos equipables | ⬜ | Modelo de datos preparado |
+| Editor de decoración con puntos de anclaje | ⬜ | Modelo de datos preparado |
+
+## Fase 4 — Crecimiento y legado
+
+| Elemento | Estado | Notas |
+|---|---|---|
+| Etapas bebé / infante / adulto con cambio físico | ✅ | Tamaño y proporción de cabeza. Faltan animaciones propias por etapa |
+| Registro automático de recuerdos | 🟡 | Se guardan (adopción, primeras veces, cambios de etapa); falta el álbum para verlos |
+| Vida finita de 28 días | 🟡 | Motor y pruebas listos; falta el ajuste en la interfaz |
+| Pareja, cría, despedida, nueva generación, árbol genealógico | ⬜ | |
+| Álbum con fotos, agenda, resumen semanal, logros | ⬜ | La agenda diaria ya se intuye en las marcas ✓ de los botones |
+
+## Fase 5 — Optimización y publicación
+
+| Elemento | Estado | Notas |
+|---|---|---|
+| PWA instalable y offline | ✅ | Verificado en Chromium emulado, no en iPad |
+| Perfiles gráficos y pausa de render | ✅ | |
+| Accesibilidad | 🟡 | Botones grandes, texto + icono + trama en las barras, movimiento reducido, texto grande. Falta revisión de contraste y lector de pantalla |
+| PIN familiar | ⬜ | |
+| Pruebas en iPad físico | ⬜ | |
+
+## Limitaciones conocidas
+
+- Los modelos son provisionales. Rediseñados con proporciones «chibi» (cabeza grande, ojos con doble brillo, mejillas, sonrisa), pero siguen siendo procedurales.
+- La mascota no esquiva muebles al caminar; el pez puede atravesar plantas.
+- Los iconos de la interfaz son emoji del sistema (varían entre dispositivos).
+- El paquete JavaScript pesa 1,25 MB (348 kB comprimido); falta la carga diferida.
+- En vertical el diorama se ve pequeño.

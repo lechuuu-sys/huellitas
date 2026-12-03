@@ -1,0 +1,126 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei';
+import * as THREE from 'three';
+import type { Species } from '../sim/types';
+import { useGame } from '../store/gameStore';
+import { LAYOUT } from './layout';
+import { petFocus } from './common';
+import { PetActor } from './PetActor';
+import { Room } from './Room';
+
+/** Permite al panel de pruebas forzar la hora visual (null = hora real). */
+export const timeOverride: { hour: number | null } = { hour: null };
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** 1 = pleno día, 0 = noche cerrada. */
+export function daylight(d = new Date()): number {
+  const h = timeOverride.hour ?? d.getHours() + d.getMinutes() / 60;
+  return smooth(6, 8.5, h) * (1 - smooth(18.5, 21, h));
+}
+
+/** Ajusta el campo de visión para que la estancia quepa también en vertical. */
+export function FitFov({ base = 30, refAspect = 1.45 }: { base?: number; refAspect?: number }) {
+  const { camera, size } = useThree();
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    const aspect = size.width / size.height;
+    const ref = refAspect;
+    const h = Math.tan(THREE.MathUtils.degToRad(base / 2)) * ref;
+    cam.fov = aspect >= ref ? base : Math.min(68, THREE.MathUtils.radToDeg(2 * Math.atan(h / aspect)));
+    cam.updateProjectionMatrix();
+  }, [camera, size, base, refAspect]);
+  return null;
+}
+
+function Rig({ species }: { species: Species }) {
+  const petting = useGame((s) => s.petting);
+  const { pos, target } = LAYOUT[species].camera;
+  const dist = useMemo(() => new THREE.Vector3(...pos).distanceTo(new THREE.Vector3(...target)), [pos, target]);
+  const controls = useRef<any>(null);
+  const want = useMemo(() => new THREE.Vector3(), []);
+  // La mascota es el centro: el punto de mira se desplaza suavemente hacia ella.
+  useFrame((_, dt) => {
+    if (!controls.current) return;
+    const f = species === 'fish' ? 0.3 : 0.4;
+    want.set(target[0] + (petFocus.x - target[0]) * f, target[1] + Math.max(0, petFocus.y - 0.3) * 0.35, target[2] + (petFocus.z - target[2]) * f);
+    controls.current.target.lerp(want, 1 - Math.exp(-1.6 * dt));
+  });
+  return (
+    <>
+      <FitFov base={32} />
+      <OrbitControls
+        ref={controls} makeDefault enabled={!petting} enablePan={false}
+        minDistance={dist * 0.5} maxDistance={dist * 1.12}
+        minPolarAngle={0.72} maxPolarAngle={1.4} minAzimuthAngle={0.1} maxAzimuthAngle={1.4}
+        rotateSpeed={0.5} zoomSpeed={0.6} enableDamping dampingFactor={0.12}
+      />
+    </>
+  );
+}
+
+const SKY_DAY = new THREE.Color('#A9D3EA'), SKY_DUSK = new THREE.Color('#F2A772'), SKY_NIGHT = new THREE.Color('#1F2A4A');
+const SUN_DAY = new THREE.Color('#FFF3DC'), SUN_DUSK = new THREE.Color('#FFB27A');
+
+function World({ species, shadowSize }: { species: Species; shadowSize: number }) {
+  const hemi = useRef<THREE.HemisphereLight>(null!);
+  const sun = useRef<THREE.DirectionalLight>(null!);
+  const lamp = useRef<THREE.PointLight>(null);
+  const sky = useRef<THREE.MeshBasicMaterial>(null);
+  const tmp = useMemo(() => new THREE.Color(), []);
+  const last = useRef('');
+  useFrame((_, dt) => {
+    const day = daylight();
+    const sleeping = useGame.getState().save.activePet?.sleeping ?? false;
+    const k = 1 - Math.exp(-2 * dt);
+    hemi.current.intensity += ((0.28 + 0.62 * day) * (sleeping ? 0.75 : 1) - hemi.current.intensity) * k;
+    sun.current.intensity += (0.12 + 1.5 * day - sun.current.intensity) * k;
+    const dusk = Math.sin(day * Math.PI); // máximo en amanecer/atardecer
+    sun.current.color.copy(tmp.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.8));
+    if (lamp.current) lamp.current.intensity += ((1 - day) * (sleeping ? 2.2 : 9) - lamp.current.intensity) * k;
+    if (sky.current) sky.current.color.copy(tmp.copy(SKY_NIGHT).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.45));
+    const mode = day < 0.35 ? 'night' : 'day';
+    if (mode !== last.current) { last.current = mode; document.body.dataset.time = mode; }
+  });
+  return (
+    <>
+      <hemisphereLight ref={hemi} args={['#FFF7E8', '#CDB89A', 0.9]} />
+      <directionalLight
+        ref={sun} position={[5, 9, 6.5]} intensity={1.5} castShadow
+        shadow-mapSize={[shadowSize, shadowSize]} shadow-bias={-0.0004} shadow-normalBias={0.04}
+        shadow-camera-left={-7} shadow-camera-right={7} shadow-camera-top={7} shadow-camera-bottom={-7} shadow-camera-far={30}
+      />
+      <Room species={species} sky={sky} lamp={lamp} />
+      <PetActor />
+    </>
+  );
+}
+
+export function GameScene() {
+  const species = useGame((s) => s.save.activePet!.species);
+  const petId = useGame((s) => s.save.activePet!.id);
+  const quality = useGame((s) => s.save.settings.quality);
+  const [autoLow, setAutoLow] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  useEffect(() => {
+    const f = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  const profile = quality === 'auto' ? (autoLow ? 'low' : 'medium') : quality;
+  const cam = LAYOUT[species].camera;
+  return (
+    <Canvas
+      key={petId + profile}
+      shadows={profile === 'low' ? false : 'soft'}
+      dpr={profile === 'low' ? 1 : profile === 'medium' ? [1, 1.5] : [1, 2]}
+      frameloop={hidden ? 'never' : 'always'}
+      camera={{ fov: 32, position: cam.pos, near: 0.1, far: 60 }}
+      gl={{ antialias: profile !== 'low', alpha: true, powerPreference: 'high-performance' }}
+    >
+      {quality === 'auto' && <PerformanceMonitor onDecline={() => setAutoLow(true)} flipflops={2} />}
+      <Rig species={species} />
+      <World species={species} shadowSize={profile === 'high' ? 2048 : 1024} />
+    </Canvas>
+  );
+}

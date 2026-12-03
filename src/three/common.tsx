@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+import { useEffect, useMemo } from 'react';
+import type { Species } from '../sim/types';
+
+/** Acciones que saben representar los modelos. El cerebro (PetActor) decide cuál toca. */
+export type AnimAction =
+  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek';
+
+/** Estado de animación compartido entre el cerebro y el modelo (mutable, sin re-render). */
+export interface Anim {
+  action: AnimAction;
+  speed: number;     // velocidad de desplazamiento actual (u/s)
+  petted: number;    // 1 → recién acariciada; decae a 0
+  weak: number;      // 0..1 malestar (salud baja): movimientos más lentos
+  reduced: boolean;  // modo de movimiento reducido
+}
+/** Posición actual de la mascota: la cámara la sigue suavemente para que sea siempre el centro. */
+export const petFocus = new THREE.Vector3();
+
+export const newAnim = (): Anim => ({ action: 'idle', speed: 0, petted: 0, weak: 0, reduced: false });
+
+export interface PetModelProps {
+  look: any;
+  anim: React.RefObject<Anim>;
+  /** 1 = cría, 0 = adulta. Las crías tienen la cabeza proporcionalmente mayor. */
+  youth: number;
+  name?: string;
+  tagColor?: string;
+}
+
+/** Material suave tipo "juguete". */
+export function Mat({ c, rough = 0.82, ...rest }: { c: string; rough?: number } & Record<string, any>) {
+  return <meshStandardMaterial color={c} roughness={rough} metalness={0} {...rest} />;
+}
+
+export const shade = (hex: string, k: number) => {
+  const c = new THREE.Color(hex);
+  return '#' + (k < 0 ? c.multiplyScalar(1 + k) : c.lerp(new THREE.Color('#ffffff'), k)).getHexString();
+};
+
+export const damp = THREE.MathUtils.damp;
+
+/** Parpadeo: devuelve la escala vertical del ojo para el tiempo t. */
+export function blink(t: number, seed = 0): number {
+  const p = (t + seed) % 3.7;
+  return p < 0.13 ? 0.1 : 1;
+}
+
+// ───────────── Identificación con el nombre (textura generada en canvas, sin fuentes externas) ─────────────
+
+export type TagShape = 'bone' | 'fish' | 'seed' | 'sticker';
+export const TAG_SHAPE: Record<Species, TagShape> = { dog: 'bone', cat: 'fish', parrot: 'seed', fish: 'sticker' };
+const FONT = '"Arial Rounded MT Bold","Varela Round","Nunito","Baloo 2",ui-rounded,system-ui,sans-serif';
+
+export function drawTag(name: string, shape: TagShape, color: string): HTMLCanvasElement {
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d')!;
+  const dark = shade(color, -0.35);
+  g.fillStyle = color; g.strokeStyle = dark; g.lineWidth = 10; g.lineJoin = 'round';
+  let maxW = 300;
+  const path = new Path2D();
+  if (shape === 'bone') {
+    for (const [x, y] of [[92, 84], [92, 172], [420, 84], [420, 172]]) { path.moveTo(x + 52, y); path.arc(x, y, 52, 0, Math.PI * 2); }
+    path.rect(92, 78, 328, 100);
+    maxW = 300;
+  } else if (shape === 'fish') {
+    path.ellipse(220, 128, 190, 96, 0, 0, Math.PI * 2);
+    path.moveTo(380, 128); path.lineTo(496, 44); path.lineTo(470, 128); path.lineTo(496, 212); path.closePath();
+    maxW = 280;
+  } else if (shape === 'seed') {
+    path.moveTo(30, 128);
+    path.bezierCurveTo(120, 10, 380, 10, 490, 128);
+    path.bezierCurveTo(380, 246, 120, 246, 30, 128);
+    maxW = 300;
+  } else {
+    path.roundRect(16, 36, 480, 184, 60);
+    maxW = 320;
+  }
+  g.fill(path); g.stroke(path);
+  if (shape === 'bone' || shape === 'fish') { g.fillStyle = color; g.fill(path); } // tapa trazos interiores
+  if (shape === 'fish') { g.fillStyle = dark; g.beginPath(); g.arc(70, 104, 12, 0, Math.PI * 2); g.fill(); }
+  if (shape === 'seed') {
+    g.strokeStyle = shade(color, 0.35); g.lineWidth = 6;
+    for (const dy of [-50, 50]) { g.beginPath(); g.moveTo(70, 128 + dy * 0.5); g.quadraticCurveTo(256, 128 + dy * 1.7, 442, 128 + dy * 0.5); g.stroke(); }
+  }
+  if (shape === 'sticker') {
+    g.strokeStyle = '#ffffff'; g.lineWidth = 8; g.setLineDash([2, 18]); g.lineCap = 'round';
+    const inner = new Path2D(); inner.roundRect(36, 56, 440, 144, 44); g.stroke(inner); g.setLineDash([]);
+  }
+  // Texto: se reduce el cuerpo hasta que el nombre cabe.
+  const lum = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l;
+  g.fillStyle = lum > 0.62 ? '#4A3B32' : '#FFFFFF';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = 104;
+  do { g.font = `bold ${size}px ${FONT}`; size -= 4; } while (g.measureText(name).width > maxW && size > 26);
+  g.fillText(name, shape === 'fish' ? 226 : 256, 134);
+  return cv;
+}
+
+export function useTagTexture(name: string, shape: TagShape, color: string) {
+  const tex = useMemo(() => {
+    const t = new THREE.CanvasTexture(drawTag(name || '…', shape, color));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }, [name, shape, color]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
+}
+
+/** Placa plana con la identificación (hueso, pez, pipa o pegatina). */
+export function NameTag({ name, shape, color, width = 0.36, ...rest }: { name: string; shape: TagShape; color: string; width?: number } & Record<string, any>) {
+  const tex = useTagTexture(name, shape, color);
+  return (
+    <mesh {...rest}>
+      <planeGeometry args={[width, width / 2]} />
+      <meshStandardMaterial map={tex} transparent alphaTest={0.4} side={THREE.DoubleSide} roughness={0.6} />
+    </mesh>
+  );
+}

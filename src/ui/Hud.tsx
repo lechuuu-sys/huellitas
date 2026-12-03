@@ -1,0 +1,162 @@
+import { useEffect, useState } from 'react';
+import { ageDay, ALL_NEEDS, needStatus, stageOf } from '../sim/engine';
+import type { ActionKind, NeedKey, Species } from '../sim/types';
+import { useGame } from '../store/gameStore';
+import { sfx } from '../audio/sfx';
+import { t } from '../i18n';
+import { Logo, Paw } from './Logo';
+import { Settings } from './Settings';
+import { DebugPanel } from './DebugPanel';
+import { Vet } from './Vet';
+
+const NEED_ICON: Record<NeedKey, string> = { food: '🥣', water: '💧', rest: '😴', fun: '🎾', hygiene: '🫧', health: '❤️' };
+type BarAction = Exclude<ActionKind, 'pet' | 'tidy'>;
+const ACTION_ICON: Record<Species, Record<BarAction, string>> = {
+  dog: { feed: '🥣', water: '💧', clean: '🛁', play: '🎾', sleep: '🌙' },
+  cat: { feed: '🥣', water: '💧', clean: '✨', play: '🧶', sleep: '🌙' },
+  parrot: { feed: '🌻', water: '💧', clean: '💦', play: '🔔', sleep: '🌙' },
+  fish: { feed: '🥣', water: '💧', clean: '🧽', play: '⭕', sleep: '🌙' },
+};
+const ACTIONS: BarAction[] = ['feed', 'water', 'clean', 'play', 'sleep'];
+
+function Needs() {
+  const needs = useGame((s) => s.save.activePet!.needs);
+  const species = useGame((s) => s.save.activePet!.species);
+  return (
+    <aside className="needs card" aria-label={t('hud.needs')}>
+      {ALL_NEEDS.map((k) => {
+        const v = Math.round(needs[k]);
+        const st = needStatus(v);
+        return (
+          <div key={k} className={`need ${st}`}>
+            <span className="need-icon" aria-hidden>{NEED_ICON[k]}</span>
+            <div className="need-body">
+              <div className="need-label"><span>{t(`need.${k}`, undefined, species)}</span><em>{t(`status.${st}`)}</em></div>
+              <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={t(`need.${k}`, undefined, species)}>
+                <i style={{ width: `${v}%` }} />
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </aside>
+  );
+}
+
+function Hearts() {
+  const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
+  useEffect(() => {
+    let id = 0;
+    const on = (e: Event) => {
+      const { x, y } = (e as CustomEvent).detail;
+      const h = { id: ++id, x, y };
+      setHearts((l) => [...l.slice(-6), h]);
+      setTimeout(() => setHearts((l) => l.filter((q) => q.id !== h.id)), 1100);
+    };
+    window.addEventListener('huellitas:heart', on);
+    return () => window.removeEventListener('huellitas:heart', on);
+  }, []);
+  return <>{hearts.map((h) => <span key={h.id} className="heart" style={{ left: h.x, top: h.y }} aria-hidden>💛</span>)}</>;
+}
+
+function Tutorial() {
+  const name = useGame((s) => s.save.activePet!.name);
+  const species = useGame((s) => s.save.activePet!.species);
+  const event = useGame((s) => s.event);
+  const finish = useGame((s) => s.finishTutorial);
+  const [step, setStep] = useState(1);
+  useEffect(() => {
+    if (!event) return;
+    if (step === 1 && (event.kind === 'pet' || event.kind === 'attention' || event.kind === 'goto')) { sfx.play('ok'); setStep(2); }
+    else if (step === 2 && event.kind === 'feed') { sfx.play('ok'); setStep(3); }
+  }, [event]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={`tutorial card step${step}`} role="status">
+      <span className="tutorial-icon" aria-hidden>{step === 1 ? '👆' : step === 2 ? '🥣' : '📊'}</span>
+      <p>{t(`tutorial.${step}`, { name }, step === 1 ? species : undefined)}</p>
+      {step === 3
+        ? <button className="btn primary" onClick={finish}>{t('tutorial.done')}</button>
+        : <button className="btn small" onClick={finish}>{t('tutorial.skip')}</button>}
+    </div>
+  );
+}
+
+export function Hud() {
+  const pet = useGame((s) => s.save.activePet!);
+  const credits = useGame((s) => s.save.credits);
+  const vacation = useGame((s) => s.save.settings.vacation);
+  const done = useGame((s) => s.save.rewards.done);
+  const tutorialDone = useGame((s) => s.save.tutorialDone);
+  const bubble = useGame((s) => s.bubble);
+  const toast = useGame((s) => s.toast);
+  const act = useGame((s) => s.act);
+  const goHome = useGame((s) => s.goHome);
+  const skipSleep = useGame((s) => s.skipSleep);
+  const [skipping, setSkipping] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [vet, setVet] = useState(false);
+  const stage = stageOf(pet);
+
+  return (
+    <div className="hud">
+      <header className="top">
+        <div className="pill id">
+          <Logo size={44} />
+          <div>
+            <strong>{pet.name} <span className="sex" aria-label={t(`sex.${pet.sex}`)}>{pet.sex === 'f' ? '♀' : '♂'}</span></strong>
+            <small>{t('hud.day', { n: ageDay(pet) })} · {t(`stage.${stage}`)}</small>
+          </div>
+        </div>
+        <div className="spacer" />
+        <div className="pill credits" aria-label={`${credits} ${t('hud.credits')}`}><Paw /><strong>{credits}</strong></div>
+        <button className="round" aria-label={t('slots.back')} onClick={() => { sfx.play('tap'); goHome(); }}>🏠</button>
+        <button className="round" aria-label={t('hud.settings')} onClick={() => { sfx.play('tap'); setSettings(true); }}>⚙️</button>
+      </header>
+
+      <Needs />
+
+      <div className="center-msgs" aria-live="polite">
+        {vacation && <div className="banner">🏖️ {t('hud.vacation')}</div>}
+        {pet.sleeping && (
+          <div className="sleep-card card">
+            <span>{skipping ? `🌙 ${t('sleep.skipping')}` : `💤 ${t('sleep.info', { name: pet.name })}`}</span>
+            <button className="btn primary" disabled={skipping} onClick={() => { sfx.unlock(); sfx.play('sleep'); setSkipping(true); setTimeout(() => { skipSleep(); setSkipping(false); }, 1800); }}>
+              ⏩ {t('sleep.skip')}
+            </button>
+          </div>
+        )}
+        {skipping && <div className="night-veil" aria-hidden />}
+        {bubble && (
+          <div className="bubble" key={bubble.id}>
+            <span aria-hidden>{bubble.icon}</span> {t(bubble.key, undefined, pet.species)}
+          </div>
+        )}
+      </div>
+
+      <nav className="actions">
+        {ACTIONS.map((a) => {
+          const label = a === 'sleep' && pet.sleeping ? t('action.wake') : t(`action.${a}`, undefined, pet.species);
+          const icon = a === 'sleep' && pet.sleeping ? '☀️' : ACTION_ICON[pet.species][a];
+          return (
+            <button key={a} className={`action ${a}`} onClick={() => { sfx.unlock(); act(a); }}>
+              <span className="action-icon" aria-hidden>{icon}</span>
+              <span>{label}</span>
+              {done[a] ? <i className="tick" aria-label="✓">✓</i> : null}
+            </button>
+          );
+        })}
+        <button className="action vet" onClick={() => { sfx.unlock(); sfx.play('tap'); setVet(true); }}>
+          <span className="action-icon" aria-hidden>🩺</span>
+          <span>{t('action.vet')}</span>
+        </button>
+      </nav>
+
+      {toast && <div className="toast" key={toast.id}>{toast.icon === '🐾' ? <Paw size={18} /> : <span aria-hidden>{toast.icon}</span>} {t(toast.text)}</div>}
+      <Hearts />
+      {!tutorialDone && <Tutorial />}
+      {settings && <Settings onClose={() => setSettings(false)} />}
+      {vet && <Vet onClose={() => setVet(false)} />}
+      {__DEBUG__ && <DebugPanel />}
+    </div>
+  );
+}
