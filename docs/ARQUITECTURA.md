@@ -15,6 +15,7 @@ src/
     config.ts     Tablas centrales: deterioro, límites de ausencia, economía, valores por defecto
     catalog.ts    Especies, variedades, colores, personalidades
     engine.ts     advance(), acciones, recompensas, crecimiento, veterinario
+    shop.ts       Catálogo de productos, comprar, equipar, consumibles
     save.ts       Partida nueva, adopción, validación, migraciones, exportar/importar
   store/      Estado de la app
     gameStore.ts  Zustand: une motor + guardado + eventos para la escena

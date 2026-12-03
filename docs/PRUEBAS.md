@@ -4,7 +4,7 @@ Fecha: 3 de diciembre de 2026.
 
 ## Alcance real
 
-- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 31 de 31 superadas. `npm test`.
+- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 39 de 39 superadas. `npm test`.
 - **Pruebas funcionales en navegador emulado**: Chromium sin interfaz (Playwright) con WebGL por software, a 1180×820 (iPad apaisado), 820×1180 (vertical) y 844×390 (móvil apaisado).
 - **No se ha probado en un iPad físico ni en Safari.** Quedan sin verificar en dispositivo real: instalación desde Safari, rendimiento (FPS), audio en iOS, gestos multitáctiles (pellizco para acercar) y persistencia tras cerrar la app instalada.
 
@@ -34,6 +34,7 @@ Fecha: 3 de diciembre de 2026.
 | Persistencia | Partida manipulada con dos mascotas activas → una activa, la otra al archivo | ✅ |
 | Persistencia | No se puede adoptar con una mascota activa | ✅ |
 | Persistencia | Valores corruptos se corrigen; archivos ajenos y versiones futuras se rechazan; migración v0 → v1 | ✅ |
+| Tienda | Sin saldo no se compra; productos de otra especie rechazados; no se duplica un equipable; no se equipa lo no comprado; equipar cambia la estancia y la identificación; premios con tope diario; partidas importadas pierden objetos inventados o incompatibles | ✅ |
 | Veterinario | Gratuito, cura el malestar, deja registro; no trata a una mascota sana | ✅ |
 
 La transición entre generaciones **no está probada porque aún no está implementada** (fase 4).
@@ -56,6 +57,7 @@ La transición entre generaciones **no está probada porque aún no está implem
 | Clic real en el suelo: la mascota camina hasta el punto | ✅ |
 | Jugar: la pelota sale rodando tres veces y la persigue | ✅ |
 | Adelantar el sueño: descanso 30 → 100 y se despierta | ✅ |
+| Tienda con clics reales: comprar pared, cama, juguete e identificación (se ven al momento), dar un premio, «Mis cosas», recarga conserva compras; loro y pez ven solo sus categorías | ✅ |
 | Caca y pis: aparecen en las cuatro especies; clic real sobre ellas las retira (pez y perro); persisten tras recargar | ✅ |
 | Varias partidas: crear una segunda mascota, volver al inicio, recargar, abrir la primera y borrar la segunda | ✅ |
 | Recargar la página conserva nombre, créditos, necesidades y sueño | ✅ |

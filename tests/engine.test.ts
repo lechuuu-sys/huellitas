@@ -5,6 +5,7 @@ import {
 } from '../src/sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
 import type { SaveGame, Species } from '../src/sim/types';
+import { buy, equip, equippedValue, ITEMS, TREATS_PER_DAY, useConsumable } from '../src/sim/shop';
 
 // Reloj simulado: lunes 5 de enero de 2026, 10:00 hora local.
 const T0 = new Date(2026, 0, 5, 10, 0, 0).getTime();
@@ -362,5 +363,79 @@ describe('caca y pis', () => {
     const before = s.activePet!.poopMeter;
     applyAction(s, 'feed', T0);
     expect(s.activePet!.poopMeter).toBeGreaterThan(before);
+  });
+});
+
+describe('tienda e inventario', () => {
+  it('no permite gastar más créditos de los disponibles', () => {
+    const s = newGame();
+    s.credits = 99;
+    expect(buy(s, 'wall-1')).toEqual({ ok: false, reason: 'credits' });
+    expect(s.credits).toBe(99);
+    expect(s.inventory).toHaveLength(0);
+  });
+
+  it('no permite compras incompatibles con la especie', () => {
+    const dog = newGame('dog');
+    expect(buy(dog, 'aqua-1')).toEqual({ ok: false, reason: 'incompatible' });
+    expect(buy(dog, 'rest-1')).toEqual({ ok: false, reason: 'incompatible' });
+    expect(buy(dog, 'brush')).toEqual({ ok: false, reason: 'incompatible' });
+    const fish = newGame('fish');
+    expect(buy(fish, 'bed-1')).toEqual({ ok: false, reason: 'incompatible' });
+    expect(dog.credits + fish.credits).toBe(400);
+  });
+
+  it('comprar descuenta el precio una sola vez y equipar cambia la estancia', () => {
+    const s = newGame();
+    expect(buy(s, 'wall-1').ok).toBe(true);
+    expect(s.credits).toBe(100);
+    expect(buy(s, 'wall-1')).toEqual({ ok: false, reason: 'owned' });
+    expect(s.credits).toBe(100);
+    const original = s.room.wall;
+    expect(equip(s, 'wall-1').ok).toBe(true);
+    expect(s.room.wall).toBe('#CFE3EE');
+    expect(equip(s, 'wall-0').ok).toBe(true); // volver al original es gratis
+    expect(s.room.wall).toBe(original);
+  });
+
+  it('no se puede equipar lo que no se ha comprado', () => {
+    const s = newGame();
+    expect(equip(s, 'bed-2')).toEqual({ ok: false, reason: 'not-owned' });
+    expect(equippedValue(s, 'bed')).toBeUndefined();
+    buy(s, 'bed-2'); equip(s, 'bed-2');
+    expect(equippedValue(s, 'bed')).toBe('#9CAF88');
+  });
+
+  it('la identificación equipada cambia el color de su placa', () => {
+    const s = newGame();
+    buy(s, 'collar-4'); equip(s, 'collar-4');
+    expect(s.activePet!.tagColor).toBe('#D9A93F');
+  });
+
+  it('los premios se gastan al usarlos y tienen tope diario', () => {
+    const s = newGame();
+    for (let i = 0; i < 5; i++) buy(s, 'treat');
+    expect(s.consumables.treat).toBe(5);
+    for (let i = 0; i < TREATS_PER_DAY; i++) expect(useConsumable(s, 'treat', T0).ok).toBe(true);
+    expect(useConsumable(s, 'treat', T0)).toEqual({ ok: false, reason: 'enough' });
+    expect(s.consumables.treat).toBe(5 - TREATS_PER_DAY);
+    expect(useConsumable(s, 'treat', T0 + DAY).ok).toBe(true);
+    expect(useConsumable(s, 'flavor', T0)).toEqual({ ok: false, reason: 'none-left' });
+  });
+
+  it('una partida importada no conserva objetos inventados ni incompatibles', () => {
+    const s: any = newGame('dog');
+    s.inventory = ['wall-1', 'wall-1', 'inventado', 'aqua-1'];
+    s.equipped = { wall: 'wall-2', aqua: 'aqua-1', bed: 'bed-0' };
+    s.consumables = { treat: 3.7, falso: 9, flavor: -2 };
+    const clean = sanitizeSave(s, T0);
+    expect(clean.inventory).toEqual(['wall-1', 'aqua-1']);
+    expect(clean.equipped).toEqual({ bed: 'bed-0' }); // wall-2 no comprado; aqua incompatible
+    expect(clean.consumables).toEqual({ treat: 3 });
+  });
+
+  it('todos los precios son enteros no negativos y los alimentos básicos son gratis', () => {
+    for (const i of ITEMS) expect(Number.isInteger(i.price) && i.price >= 0).toBe(true);
+    expect(ITEMS.find((i) => i.id === 'food-basic')!.price).toBe(0);
   });
 });

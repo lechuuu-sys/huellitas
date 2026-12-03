@@ -4,6 +4,7 @@
 import { DEFAULT_ROOM, DEFAULT_SETTINGS, ECONOMY } from './config';
 import { ALL_NEEDS, clamp, dayKey } from './engine';
 import { BREEDS, PERSONALITIES } from './catalog';
+import { sanitizeShop } from './shop';
 import type { Pet, Personality, SaveGame, Sex, Species } from './types';
 import { SAVE_VERSION } from './types';
 
@@ -28,6 +29,8 @@ export function createNewSave(now: number): SaveGame {
     achievements: [],
     tutorialDone: false,
     messes: [],
+    consumables: {},
+    treats: { day: dayKey(now), count: 0 },
   };
 }
 
@@ -75,6 +78,7 @@ export function adopt(save: SaveGame, data: AdoptionData, now: number): boolean 
   save.activePet = pet;
   save.room = { ...DEFAULT_ROOM[pet.species], placed: [] };
   save.messes = [];
+  save.equipped = {};
   save.lastSimAt = now;
   save.memories.push({ id: uid(), at: now, type: 'adoption', petId: pet.id, petName: pet.name });
   if (!save.achievements.includes('first-pet')) save.achievements.push('first-pet');
@@ -168,7 +172,7 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
   const color = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
   const roomDef = DEFAULT_ROOM[activePet?.species ?? 'dog'];
   const rw = raw.rewards ?? {};
-  return {
+  const out: SaveGame = {
     version: SAVE_VERSION,
     activePet,
     archive,
@@ -197,7 +201,11 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
       ? raw.messes.filter((m: any) => m && typeof m.id === 'string' && (m.type === 'poop' || m.type === 'pee')).slice(0, 4)
           .map((m: any) => ({ id: m.id, type: m.type, at: Math.min(now, num(m.at, now)), pos: Array.isArray(m.pos) && m.pos.length === 3 && m.pos.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? m.pos : null }))
       : [],
+    consumables: raw.consumables && typeof raw.consumables === 'object' ? { ...raw.consumables } : {},
+    treats: { day: str(raw.treats?.day, base.treats.day), count: Math.max(0, Math.floor(num(raw.treats?.count, 0))) },
   };
+  sanitizeShop(out);
+  return out;
 }
 
 export function exportSave(save: SaveGame): string {

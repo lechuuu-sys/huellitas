@@ -98,6 +98,9 @@ export interface SaveGame {
   achievements: string[];
   tutorialDone: boolean;
   messes: Mess[];
+  /** Consumibles comprados (id → unidades). Los equipables van en `inventory`. */
+  consumables: Record<string, number>;
+  treats: { day: string; count: number };
 }
 
 export const SAVE_VERSION = 1 as const;

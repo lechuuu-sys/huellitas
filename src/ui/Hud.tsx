@@ -8,6 +8,7 @@ import { Logo, Paw } from './Logo';
 import { Settings } from './Settings';
 import { DebugPanel } from './DebugPanel';
 import { Vet } from './Vet';
+import { Shop } from './Shop';
 
 const NEED_ICON: Record<NeedKey, string> = { food: '🥣', water: '💧', rest: '😴', fun: '🎾', hygiene: '🫧', health: '❤️' };
 type BarAction = Exclude<ActionKind, 'pet' | 'tidy'>;
@@ -95,6 +96,7 @@ export function Hud() {
   const [skipping, setSkipping] = useState(false);
   const [settings, setSettings] = useState(false);
   const [vet, setVet] = useState(false);
+  const [shop, setShop] = useState(false);
   const stage = stageOf(pet);
 
   return (
@@ -149,6 +151,10 @@ export function Hud() {
           <span className="action-icon" aria-hidden>🩺</span>
           <span>{t('action.vet')}</span>
         </button>
+        <button className="action shop" onClick={() => { sfx.unlock(); sfx.play('tap'); setShop(!shop); }}>
+          <span className="action-icon" aria-hidden>🛍️</span>
+          <span>{t('action.shop')}</span>
+        </button>
       </nav>
 
       {toast && <div className="toast" key={toast.id}>{toast.icon === '🐾' ? <Paw size={18} /> : <span aria-hidden>{toast.icon}</span>} {t(toast.text)}</div>}
@@ -156,6 +162,7 @@ export function Hud() {
       {!tutorialDone && <Tutorial />}
       {settings && <Settings onClose={() => setSettings(false)} />}
       {vet && <Vet onClose={() => setVet(false)} />}
+      {shop && <Shop onClose={() => setShop(false)} />}
       {__DEBUG__ && <DebugPanel />}
     </div>
   );

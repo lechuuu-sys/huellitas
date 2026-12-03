@@ -12,6 +12,7 @@ import { sfx } from '../audio/sfx';
 import { damp, newAnim, petFocus, type AnimAction } from './common';
 import { LAYOUT, TANK, type V3 } from './layout';
 import { PetModel } from './pets/PetModel';
+import { equippedValue } from '../sim/shop';
 
 const v = (p: V3) => new THREE.Vector3(p[0], p[1], p[2]);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -64,6 +65,7 @@ export function PetActor() {
   const personality = useGame((s) => s.save.activePet!.personality);
   const stageYouth = useGame((s) => Math.round(youthOf(s.save.activePet!) * 10) / 10);
 
+  const toyColor = useGame((s) => equippedValue(s.save, 'toy'));
   const L = LAYOUT[species];
   const look = useMemo(() => getLook(species, breedId, colorIdx), [species, breedId, colorIdx]);
   const breed = getBreed(species, breedId);
@@ -354,7 +356,7 @@ export function PetActor() {
       {L.mode === 'ground' && (
         <mesh ref={ball} position={[L.toy[0], 0.2, L.toy[2]]} castShadow onClick={(e) => { e.stopPropagation(); sfx.unlock(); useGame.getState().act('play'); }}>
           <sphereGeometry args={[0.2, 18, 14]} />
-          <meshStandardMaterial color={species === 'cat' ? '#E79AB0' : '#E2604A'} roughness={0.6} />
+          <meshStandardMaterial color={toyColor ?? (species === 'cat' ? '#E79AB0' : '#E2604A')} roughness={0.6} />
         </mesh>
       )}
       {species === 'fish' && (

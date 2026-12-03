@@ -42,10 +42,10 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Elemento | Estado | Notas |
 |---|---|---|
 | Cuatro especies y 24 variedades con colores | 🟡 | Diferencias visuales paramétricas; comportamientos propios solo como energía y texto |
-| Créditos, recompensas con límites diarios, tabla de precios | ✅ | Aún no hay en qué gastarlos |
+| Créditos, recompensas con límites diarios, tabla de precios | ✅ | |
 | Veterinario | 🟡 | Revisión básica gratuita con tratamiento y registro. Falta escena 3D, cartilla completa, vacunas |
-| Tienda, inventario, objetos equipables | ⬜ | Modelo de datos preparado |
-| Editor de decoración con puntos de anclaje | ⬜ | Modelo de datos preparado |
+| Tienda con categorías, inventario («Mis cosas») y objetos equipables | ✅ | Solo ofrece productos de la especie activa. Lo equipado se ve en la estancia: paredes, suelo, alfombra, cama, comederos, juguete, identificación, adornos de acuario y jaula de descanso. Consumibles: premios (tope de 3 al día), menú de otro sabor y cuidado de higiene por especie |
+| Editor de decoración | 🟡 | Colores y objetos se cambian desde la tienda con vista en directo. Falta colocar y rotar objetos arrastrando sobre puntos de anclaje |
 
 ## Fase 4 — Crecimiento y legado
 

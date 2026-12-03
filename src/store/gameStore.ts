@@ -5,6 +5,7 @@ import { adopt, createNewSave, exportSave, importSave, sanitizeSave, uid, type A
 import type { ActionKind, NeedKey, SaveGame, Settings, Species, Stage } from '../sim/types';
 import { kvGet, kvSet, kvSetSync, requestPersistence } from './persistence';
 import { sfx } from '../audio/sfx';
+import { buy, equip, getItem, useConsumable, type ShopResult } from '../sim/shop';
 
 export interface SceneEvent {
   id: number;
@@ -30,6 +31,9 @@ interface GameState {
   newSlot(): void;
   deleteSlot(id: string): void;
   skipSleep(): number;
+  buy(id: string): ShopResult;
+  equip(id: string): ShopResult;
+  useItem(id: string): ShopResult;
   /** La mascota deja en la estancia una caca/pis pendiente. */
   placeMess(id: string, pos: [number, number, number]): void;
   tidy(id: string): void;
@@ -140,6 +144,34 @@ export const useGame = create<GameState>((set, get) => {
       void kvSet(`save:${id}`, '');
       void kvSet(`backup:${id}`, '');
       persistIndex();
+    },
+
+    buy(id) {
+      let r!: ShopResult;
+      mutate((s) => { r = buy(s, id); if (r.ok && getItem(id)?.slot) equip(s, id); }); // lo comprado se estrena al momento
+      sfx.play(r.ok ? 'ok' : 'tap');
+      return r;
+    },
+
+    equip(id) {
+      let r!: ShopResult;
+      mutate((s) => { r = equip(s, id); });
+      if (r.ok) { sfx.play('tap'); emit('happy'); }
+      return r;
+    },
+
+    useItem(id) {
+      let r!: ShopResult;
+      mutate((s) => { r = useConsumable(s, id, now()); });
+      const kind = getItem(id)?.consumable;
+      if (r.ok) {
+        emit(kind === 'flavor' ? 'feed' : kind === 'care' ? 'clean' : 'happy');
+        sfx.play(kind === 'flavor' ? 'feed' : kind === 'care' ? 'clean' : 'ok', get().save.activePet?.species);
+        setTimeout(() => get().say('😋', kind === 'care' ? 'bubble.thanks' : 'bubble.yum', 3000), 1200);
+      } else if (r.reason === 'enough') get().say('🍪', 'bubble.enough', 3500);
+      else if (r.reason === 'full') get().say('😊', kind === 'flavor' ? 'bubble.full.feed' : 'bubble.full.clean', 3000);
+      else if (r.reason === 'asleep') get().say('💤', 'bubble.asleep', 2500);
+      return r;
     },
 
     placeMess(id, pos) {

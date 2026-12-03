@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Species } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { Mat, NameTag, shade } from './common';
+import { equippedValue } from '../sim/shop';
 import { LAYOUT, TANK, type V3 } from './layout';
 
 const WOOD = '#B98A5E';
@@ -133,7 +134,8 @@ function CatProps({ tap }: { tap: (t: string) => any }) {
   );
 }
 
-function ParrotProps({ name, tagColor, tap }: { name: string; tagColor: string; tap: (t: string) => any }) {
+function ParrotProps({ name, tagColor, tap, bowl, toy, rest }: { name: string; tagColor: string; tap: (t: string) => any; bowl?: string; toy?: string; rest?: string }) {
+  const cage = rest ?? '#C9B27C';
   const bar = (p: V3, len: number, r = 0.045) => <mesh position={p} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[r, r * 0.9, len, 8]} /><Mat c={WOOD} rough={1} /></mesh>;
   return (
     <>
@@ -142,7 +144,7 @@ function ParrotProps({ name, tagColor, tap }: { name: string; tagColor: string; 
         <mesh position={[0, 0.04, 0]} castShadow receiveShadow><cylinderGeometry args={[0.55, 0.6, 0.08, 22]} /><Mat c={WOOD_D} /></mesh>
         <mesh position={[0, 0.8, 0]} castShadow><cylinderGeometry args={[0.05, 0.06, 1.55, 10]} /><Mat c={WOOD_D} /></mesh>
         {bar([0, 1.56, 0], 1.7)}
-        {[[0.82, '#D98E6A', '#E8C87A'], [-0.82, '#7FB8DA', '#7FC4EC']].map(([x, c, inside]) => (
+        {[[0.82, bowl ?? '#D98E6A', '#E8C87A'], [-0.82, bowl ? shade(bowl, 0.25) : '#7FB8DA', '#7FC4EC']].map(([x, c, inside]) => (
           <group key={x as number} position={[x as number, 1.55, 0.12]} {...tap((x as number) > 0 ? 'food' : 'water')}>
             <mesh castShadow><cylinderGeometry args={[0.13, 0.1, 0.14, 14]} /><Mat c={c as string} rough={0.5} /></mesh>
             <mesh position={[0, 0.06, 0]}><cylinderGeometry args={[0.11, 0.11, 0.03, 14]} /><Mat c={inside as string} rough={0.4} /></mesh>
@@ -155,7 +157,7 @@ function ParrotProps({ name, tagColor, tap }: { name: string; tagColor: string; 
         {bar([0, 1.21, 0], 1.2)}
         <mesh position={[0, 0.03, 0]} receiveShadow><boxGeometry args={[1.4, 0.06, 0.6]} /><Mat c={WOOD} /></mesh>
         <mesh position={[0.2, 0.95, 0]}><cylinderGeometry args={[0.006, 0.006, 0.5, 4]} /><Mat c="#8C6642" /></mesh>
-        <mesh position={[0.2, 0.68, 0]} castShadow><sphereGeometry args={[0.09, 12, 10]} /><Mat c="#F2C76B" rough={0.3} metalness={0.3} /></mesh>
+        <mesh position={[0.2, 0.68, 0]} castShadow><sphereGeometry args={[0.09, 12, 10]} /><Mat c={toy ?? '#F2C76B'} rough={0.3} metalness={0.3} /></mesh>
         {['#E2604A', '#7FB8DA', '#9CAF88'].map((c, i) => <mesh key={c} position={[-0.25, 0.9 - i * 0.12, 0]} castShadow><boxGeometry args={[0.11, 0.1, 0.11]} /><Mat c={c} /></mesh>)}
       </group>
       {/* jaula de descanso (abierta: el ave entra y sale libremente) */}
@@ -165,9 +167,10 @@ function ParrotProps({ name, tagColor, tap }: { name: string; tagColor: string; 
         {Array.from({ length: 14 }, (_, i) => {
           const a = (i / 14) * Math.PI * 2 + 0.35;
           if (Math.abs(a - Math.PI * 0.25 - 0.35) < 0.45) return null; // puerta abierta hacia la estancia
-          return <mesh key={i} position={[Math.cos(a) * 0.74, 1.78, Math.sin(a) * 0.74]}><cylinderGeometry args={[0.012, 0.012, 1.4, 5]} /><Mat c="#C9B27C" rough={0.4} metalness={0.4} /></mesh>;
+          return <mesh key={i} position={[Math.cos(a) * 0.74, 1.78, Math.sin(a) * 0.74]}><cylinderGeometry args={[0.012, 0.012, 1.4, 5]} /><Mat c={cage} rough={0.4} metalness={0.4} /></mesh>;
         })}
-        <mesh position={[0, 2.5, 0]}><sphereGeometry args={[0.76, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#C9B27C" wireframe roughness={0.4} metalness={0.4} /></mesh>
+        <mesh position={[0, 2.5, 0]}><sphereGeometry args={[0.76, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color={cage} wireframe roughness={0.4} metalness={0.4} /></mesh>
+        {rest && <mesh position={[0, 1.12, 0]} scale={[1, 0.25, 1]}><sphereGeometry args={[0.6, 18, 10]} /><Mat c={shade(rest, 0.45)} rough={1} /></mesh>}
         {bar([0, 1.68, 0], 1.3, 0.04)}
       </group>
       {/* bañera para el baño voluntario */}
@@ -182,7 +185,7 @@ function ParrotProps({ name, tagColor, tap }: { name: string; tagColor: string; 
   );
 }
 
-function Aquarium({ name, tagColor }: { name: string; tagColor: string }) {
+function Aquarium({ name, tagColor, toy, deco }: { name: string; tagColor: string; toy?: string; deco?: string }) {
   const quality = useGame((s) => Math.round(Math.min(s.save.activePet!.needs.water, s.save.activePet!.needs.hygiene) / 10) / 10);
   const [w, h, d] = TANK.size;
   const [cx, cy, cz] = TANK.center;
@@ -216,7 +219,26 @@ function Aquarium({ name, tagColor }: { name: string; tagColor: string }) {
       <mesh position={[cx - 0.35, cy - h / 2 + 0.24, cz - 0.2]} castShadow><dodecahedronGeometry args={[0.2, 0]} /><Mat c="#A7A39B" /></mesh>
       <mesh position={[cx - 0.6, cy - h / 2 + 0.2, cz + 0.05]}><dodecahedronGeometry args={[0.13, 0]} /><Mat c="#BDB8AE" /></mesh>
       {/* refugio / arco para nadar a través */}
-      <mesh position={[cx + 0.85, cy - h / 2 + 0.14, cz - 0.1]} rotation={[0, 0.5, 0]}><torusGeometry args={[0.3, 0.07, 10, 20, Math.PI]} /><Mat c="#D98E6A" /></mesh>
+      <mesh position={[cx + 0.85, cy - h / 2 + 0.14, cz - 0.1]} rotation={[0, 0.5, 0]}><torusGeometry args={[0.3, 0.07, 10, 20, Math.PI]} /><Mat c={toy ?? '#D98E6A'} /></mesh>
+      {deco === 'castle' && (
+        <group position={[cx + 0.15, cy - h / 2 + 0.13, cz - 0.3]} scale={0.8}>
+          <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.5, 0.4, 0.3]} /><Mat c="#C9B8A0" /></mesh>
+          {[-0.28, 0.28].map((x) => (
+            <group key={x} position={[x, 0, 0]}>
+              <mesh position={[0, 0.3, 0]}><cylinderGeometry args={[0.11, 0.12, 0.6, 12]} /><Mat c="#D9CBB5" /></mesh>
+              <mesh position={[0, 0.72, 0]}><coneGeometry args={[0.15, 0.26, 12]} /><Mat c="#D98E6A" /></mesh>
+            </group>
+          ))}
+          <mesh position={[0, 0.12, 0.151]}><circleGeometry args={[0.1, 12]} /><Mat c="#4E5257" /></mesh>
+        </group>
+      )}
+      {deco === 'coral' && [[-0.1, '#F08A9B', 0.3], [0.12, '#F2C76B', 0.22], [0.3, '#B79AD9', 0.27], [-0.3, '#F5A05A', 0.2]].map(([x, c, hh]) => (
+        <group key={x as number} position={[cx + (x as number), cy - h / 2 + 0.13, cz - 0.32]}>
+          <mesh position={[0, (hh as number) / 2, 0]}><capsuleGeometry args={[0.045, hh as number, 4, 8]} /><Mat c={c as string} /></mesh>
+          <mesh position={[0.07, (hh as number) * 0.7, 0]} rotation={[0, 0, -0.7]}><capsuleGeometry args={[0.035, (hh as number) * 0.5, 4, 8]} /><Mat c={c as string} /></mesh>
+          <mesh position={[-0.06, (hh as number) * 0.5, 0]} rotation={[0, 0, 0.8]}><capsuleGeometry args={[0.03, (hh as number) * 0.4, 4, 8]} /><Mat c={c as string} /></mesh>
+        </group>
+      ))}
       {/* filtro */}
       <mesh position={[cx + w / 2 - 0.2, cy + 0.1, cz - d / 2 + 0.14]}><boxGeometry args={[0.22, h - 0.5, 0.16]} /><Mat c="#4E5257" rough={0.5} /></mesh>
       {Array.from({ length: 6 }, (_, i) => <mesh key={i} ref={(m) => { bubbles.current[i] = m; }}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#FFFFFF" transparent opacity={0.7} /></mesh>)}
@@ -241,6 +263,11 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
   const tagColor = useGame((s) => s.save.activePet!.tagColor);
   const food = useGame((s) => Math.round(s.save.activePet!.needs.food / 20) / 5);
   const water = useGame((s) => Math.round(s.save.activePet!.needs.water / 20) / 5);
+  const bed = useGame((s) => equippedValue(s.save, 'bed'));
+  const bowl = useGame((s) => equippedValue(s.save, 'bowl'));
+  const toy = useGame((s) => equippedValue(s.save, 'toy'));
+  const rest = useGame((s) => equippedValue(s.save, 'rest'));
+  const aqua = useGame((s) => equippedValue(s.save, 'aqua'));
   const L = LAYOUT[species];
   const ground = L.mode === 'ground';
   const command = useGame((s) => s.command);
@@ -261,15 +288,15 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
       {species === 'fish' && <Plant position={[-3.2, 0, 2.6]} s={0.9} />}
       {ground && (
         <>
-          <group {...tap('bed')}><Bed position={L.bed} color={species === 'cat' ? '#E79AB0' : '#7FB8DA'} r={species === 'cat' ? 0.95 : 1.1} /></group>
+          <group {...tap('bed')}><Bed position={L.bed} color={bed ?? (species === 'cat' ? '#E79AB0' : '#7FB8DA')} r={species === 'cat' ? 0.95 : 1.1} /></group>
           <mesh position={[(L.food[0] + L.water[0]) / 2, 0.012, L.food[2]]} receiveShadow><boxGeometry args={[1.9, 0.024, 0.95]} /><Mat c="#F2C76B" rough={1} /></mesh>
-          <group {...tap('food')}><Bowl position={L.food} color="#D98E6A" content="#9B6B43" fill={food} /></group>
-          <group {...tap('water')}><Bowl position={L.water} color="#7FB8DA" content="#7FC4EC" fill={water} /></group>
+          <group {...tap('food')}><Bowl position={L.food} color={bowl ?? '#D98E6A'} content="#9B6B43" fill={food} /></group>
+          <group {...tap('water')}><Bowl position={L.water} color={bowl ? shade(bowl, 0.25) : '#7FB8DA'} content="#7FC4EC" fill={water} /></group>
         </>
       )}
       {species === 'cat' && <CatProps tap={tap} />}
-      {species === 'parrot' && <ParrotProps name={name} tagColor={tagColor} tap={tap} />}
-      {species === 'fish' && <Aquarium name={name} tagColor={tagColor} />}
+      {species === 'parrot' && <ParrotProps name={name} tagColor={tagColor} tap={tap} bowl={bowl} toy={toy} rest={rest} />}
+      {species === 'fish' && <Aquarium name={name} tagColor={tagColor} toy={toy} deco={aqua} />}
     </group>
   );
 }
