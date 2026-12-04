@@ -230,7 +230,9 @@ function Park({ onGround, onItem, puddles }: { onGround: (e: ThreeEvent<MouseEve
 
 // ───────────── Animales del parque ─────────────
 
-interface Npc { id: number; m: Mover; anim: Anim; look: any; scale: number; friends: Set<number>; lastPee: number }
+interface Npc { id: number; m: Mover; anim: Anim; look: any; scale: number; r: number; lastPee: number }
+/** Cuerpo que participa en encuentros y choques: la mascota del jugador (id −1) o un perro del parque. */
+interface Body { id: number; m: Mover; r: number }
 
 /** Perro del parque: solo dibuja; el director de escena decide qué hace. */
 function ParkDog({ npc, thought }: { npc: Npc; thought?: string }) {
@@ -286,8 +288,11 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
   const sun = useRef<THREE.DirectionalLight>(null!);
   const [puddles, setPuddles] = useState<THREE.Vector3[]>([]);
   const [thoughts, setThoughts] = useState<Record<number, string>>({});
-  const [fight, setFight] = useState<{ a: Npc; b: Npc; at: THREE.Vector3 } | null>(null);
-  const fightRef = useRef<{ a: Npc; b: Npc; t: number } | null>(null);
+  const [fight, setFight] = useState<{ at: THREE.Vector3 } | null>(null);
+  const fightRef = useRef<{ a: Body; b: Body; t: number } | null>(null);
+  /** Relación entre cada pareja: se conocen UNA sola vez y quedan como amigos o como rivales. */
+  const rel = useRef(new Map<string, 'meeting' | 'friend' | 'enemy'>());
+  const relKey = (x: number, y: number) => (x < y ? `${x}:${y}` : `${y}:${x}`);
   const director = useRef({ next: 6, met: false });
   const ME = -1;
 
@@ -298,7 +303,8 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     return [0, 1, 2, 3].map((i) => {
       const breed = pool[(i * 3 + 1) % pool.length];
       const lk = getLook('dog', breed, Math.floor(Math.random() * getBreed('dog', breed).colors.length));
-      return { id: i, m: newMover(V(32 + i * 3.6, 0, i % 2 ? 2.8 : -2)), anim: newAnim(), look: lk, scale: (lk as any).size * 1.45, friends: new Set<number>(), lastPee: -99 };
+      const sc = (lk as any).size * 1.45;
+      return { id: i, m: newMover(V(32 + i * 3.6, 0, i % 2 ? 2.8 : -2)), anim: newAnim(), look: lk, scale: sc, r: 0.3 * sc, lastPee: -99 };
     });
   }, [cat, pet.breed]);
 
@@ -308,30 +314,43 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     setTimeout(() => setThoughts((x) => { if (x[id] !== emoji) return x; const y = { ...x }; delete y[id]; return y; }), ms);
   };
   const b = m.current;
+  const me: Body = { id: ME, m: b, r: 0.3 * scale };
   const inPark = (p: THREE.Vector3) => V(THREE.MathUtils.clamp(p.x, PARK.x0 + 0.8, PARK.x1 - 0.8), 0, THREE.MathUtils.clamp(p.z, PARK.z0 + 0.6, PARK.z1 - 0.6));
   const randomPark = () => V(rnd(PARK.x0 + 1, PARK.x1 - 1), 0, rnd(PARK.z0 + 0.6, PARK.z1 - 0.6));
 
-  /** Se presentan oliéndose el culete (de lado y al revés) y acaban siendo amigos. */
-  const meet = (A: Mover, idA: number, B: Mover, idB: number, done?: () => void) => {
-    const mid = A.pos.clone().add(B.pos).multiplyScalar(0.5);
-    const P = inPark(mid);
-    A.busy = B.busy = true; A.follow = B.follow = null;
+  /**
+   * Primer encuentro (y único) entre dos animales: se huelen el culete de lado y al revés.
+   * Si se caen bien quedan como amigos; si no, hay una pelea… y ya no se vuelven a presentar.
+   */
+  const meet = (A: Body, B: Body, done?: (friends: boolean) => void) => {
+    const key = relKey(A.id, B.id);
+    if (rel.current.has(key)) return;
+    rel.current.set(key, 'meeting');
+    const P = inPark(A.m.pos.clone().add(B.m.pos).multiplyScalar(0.5));
+    const gap = (A.r + B.r) / 2 + 0.02;
+    A.m.busy = B.m.busy = true; A.m.follow = B.m.follow = null;
     let left = 2;
     const end = () => {
       if (--left > 0) return;
       left = -99; // ya terminado (por llegada de ambos o por tiempo)
-      A.busy = B.busy = false;
-      think(idA, '🤝'); think(idB, '💛');
-      A.act = B.act = 'happy'; A.actT = B.actT = 1.6; A.face = B.face = null;
-      done?.();
+      const odds = __DEBUG__ && typeof (window as any).__meetOdds === 'number' ? (window as any).__meetOdds : A.id === ME || B.id === ME ? 0.8 : 0.72;
+      const friends = Math.random() < odds;
+      rel.current.set(key, friends ? 'friend' : 'enemy');
+      A.m.face = B.m.face = null;
+      if (friends) {
+        A.m.busy = B.m.busy = false;
+        think(A.id, '🤝'); think(B.id, '💛');
+        A.m.act = B.m.act = 'happy'; A.m.actT = B.m.actT = 1.6;
+      } else brawl(A, B);
+      done?.(friends);
     };
-    A.actT = B.actT = 0;
-    A.queue = [{ to: V(P.x, 0, P.z - 0.38), run: true, then: ['sniff', 3.2], face: Math.PI / 2, cb: end }];
-    B.queue = [{ to: V(P.x, 0, P.z + 0.38), run: true, then: ['sniff', 3.2], face: -Math.PI / 2, cb: end }];
-    setTimeout(() => { think(idA, '👃', 2500); think(idB, '👃', 2500); }, 1500);
+    A.m.actT = B.m.actT = 0;
+    A.m.queue = [{ to: V(P.x, 0, P.z - gap), run: true, then: ['sniff', 3.2], face: Math.PI / 2, cb: end }];
+    B.m.queue = [{ to: V(P.x, 0, P.z + gap), run: true, then: ['sniff', 3.2], face: -Math.PI / 2, cb: end }];
+    setTimeout(() => { think(A.id, '👃', 2500); think(B.id, '👃', 2500); }, 1500);
     setTimeout(() => { if (left > 0) { left = 1; end(); } }, 9000); // si algo los interrumpe, no se quedan esperando
   };
-  /** Uno persigue al otro por el parque unos segundos. */
+  /** Dos amigos juegan a perseguirse por el parque unos segundos. */
   const chase = (A: Mover, B: Mover) => {
     A.busy = B.busy = true; A.actT = B.actT = 0;
     B.queue = [{ to: randomPark(), run: true }, { to: randomPark(), run: true }, { to: randomPark(), run: true }];
@@ -342,20 +361,13 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       A.act = 'bow'; A.actT = 1.4; B.act = 'happy'; B.actT = 1.4;
     }, rnd(4500, 7000));
   };
-  /** Dos perros se enzarzan: corren el uno hacia el otro y se forma la nube. */
-  const brawl = (A: Npc, B: Npc) => {
-    A.m.busy = B.m.busy = true; A.m.actT = B.m.actT = 0;
-    const mid = inPark(A.m.pos.clone().add(B.m.pos).multiplyScalar(0.5));
-    let left = 2;
-    const start = () => {
-      if (--left) return;
-      A.m.hidden = B.m.hidden = true;
-      fightRef.current = { a: A, b: B, t: 9 };
-      setFight({ a: A, b: B, at: mid });
-      sfx.play('voice', 'dog'); setTimeout(() => sfx.play('voice', 'dog'), 300);
-    };
-    A.m.queue = [{ to: mid.clone().add(V(-0.3, 0, 0)), run: true, cb: start }];
-    B.m.queue = [{ to: mid.clone().add(V(0.3, 0, 0)), run: true, cb: start }];
+  /** No se han caído bien: se enzarzan en una nube de humo hasta que alguien los separa. */
+  const brawl = (A: Body, B: Body) => {
+    A.m.busy = B.m.busy = true; A.m.queue = []; B.m.queue = []; A.m.actT = B.m.actT = 0;
+    A.m.hidden = B.m.hidden = true;
+    fightRef.current = { a: A, b: B, t: 9 };
+    setFight({ at: A.m.pos.clone().add(B.m.pos).multiplyScalar(0.5) });
+    sfx.play('voice', 'dog'); setTimeout(() => sfx.play('voice', 'dog'), 300);
   };
   const split = () => {
     const f = fightRef.current;
@@ -364,7 +376,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     setFight(null);
     f.a.m.hidden = f.b.m.hidden = false;
     f.a.m.busy = f.b.m.busy = false;
-    const away = (n: Npc, dir: number) => { n.m.queue = [{ to: inPark(n.m.pos.clone().add(V(dir * 3.5, 0, rnd(-2, 2)))), run: true, then: ['no', 1.4] }]; };
+    const away = (x: Body, dir: number) => { x.m.queue = [{ to: inPark(x.m.pos.clone().add(V(dir * 3.5, 0, rnd(-2, 2)))), run: true, then: ['no', 1.4] }]; };
     away(f.a, -1); away(f.b, 1);
     think(f.a.id, '😤'); think(f.b.id, '😤');
     sfx.play('ok');
@@ -393,14 +405,16 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
   };
   // Órdenes que llegan desde la interfaz y desde los clics.
   api.current.goto = (p) => {
+    if (b.hidden) return; // en plena pelea: primero hay que separarlos
     b.busy = false; b.follow = null;
     if (api.current.phase === 'park') b.queue = [{ to: inPark(p), run: !cat }];
     else b.queue = [{ to: V(THREE.MathUtils.clamp(p.x, 0.5, Math.min(STREET_END, b.pos.x + 8)), 0, THREE.MathUtils.clamp(p.z, -0.9, 0.9)) }];
     b.actT = 0; b.after = null;
     sfx.play('tap');
   };
-  api.current.item = (id) => { if (api.current.phase !== 'park') return; b.busy = false; b.follow = null; b.queue = routes[id]?.() ?? []; b.actT = 0; b.after = null; sfx.play('play', pet.species); };
-  if (__DEBUG__) (window as any).__brawl = () => { const f = npcs.filter((n) => !n.m.hidden && !n.m.busy); if (f.length >= 2) brawl(f[0], f[1]); };
+  api.current.item = (id) => { if (api.current.phase !== 'park' || b.hidden) return; b.busy = false; b.follow = null; b.queue = routes[id]?.() ?? []; b.actT = 0; b.after = null; sfx.play('play', pet.species); };
+  if (__DEBUG__) (window as any).__rel = rel.current;
+  if (__DEBUG__) (window as any).__bodies = () => [me, ...npcs].map((x) => [x.m.pos.x, x.m.pos.y, x.m.pos.z, x.r, x.m.hidden]);
   api.current.unleash = () => {
     api.current.setPhase('park');
     api.current.reachedPark = true;
@@ -413,7 +427,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       say('🌳', 'walk.tree');
       const other = npcs.filter((n) => !n.m.busy && !n.m.hidden).sort((x, y) => x.m.pos.distanceTo(b.pos) - y.m.pos.distanceTo(b.pos))[0];
       setTimeout(() => {
-        if (other) meet(b, ME, other.m, other.id, () => { other.friends.add(ME); say('🐶', 'walk.friend'); });
+        if (other) meet(me, other, (ok) => { if (ok) say('🐶', 'walk.friend'); });
         else b.busy = false;
         director.current.met = true;
       }, 1100);
@@ -448,6 +462,19 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       else { M.act = (['sit', 'sniff', 'scratch', 'bow'] as const)[Math.floor(Math.random() * 4)]; M.actT = rnd(1.8, 3.5); }
     }
 
+    // ── Choques: cada animal ocupa su sitio y empuja suavemente al que se le acerca demasiado ──
+    if (phase === 'park') {
+      const bodies: Body[] = [me, ...npcs].filter((x) => !x.m.hidden);
+      for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+        const p = bodies[i].m.pos, q = bodies[j].m.pos;
+        if (Math.abs(p.y - q.y) > 0.35) continue; // uno sobre el puente o la rampa
+        const dx = q.x - p.x, dz = q.z - p.z, dist = Math.hypot(dx, dz), min = bodies[i].r + bodies[j].r;
+        if (dist >= min) continue;
+        const nx = dist > 1e-4 ? dx / dist : 1, nz = dist > 1e-4 ? dz / dist : 0, push = (min - dist) / 2;
+        p.x -= nx * push; p.z -= nz * push; q.x += nx * push; q.z += nz * push;
+      }
+    }
+
     // ── Director de escena: presentaciones, persecuciones y alguna pelea entre los perros ──
     const d = director.current;
     if (phase === 'park' && npcs.length) {
@@ -455,13 +482,13 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       if (d.next <= 0) {
         d.next = rnd(4, 7);
         const free = npcs.filter((n) => !n.m.busy && !n.m.hidden && !n.m.queue.length);
-        if (free.length >= 2) {
-          const [x, y] = free.sort(() => Math.random() - 0.5);
-          const q = Math.random();
-          if (!x.friends.has(y.id) && q < 0.45) meet(x.m, x.id, y.m, y.id, () => { x.friends.add(y.id); y.friends.add(x.id); });
-          else if (q < 0.78) chase(x.m, y.m);
-          else if (!fightRef.current) brawl(x, y);
-        }
+        const pairs: [Npc, Npc][] = [];
+        for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) pairs.push([free[i], free[j]]);
+        const unknown = pairs.filter(([x, y]) => !rel.current.has(relKey(x.id, y.id)));
+        const friends = pairs.filter(([x, y]) => rel.current.get(relKey(x.id, y.id)) === 'friend');
+        // Primero se presentan los que aún no se conocen (una sola vez); los amigos juegan; los rivales se ignoran.
+        if (unknown.length && !fightRef.current) { const [x, y] = unknown[Math.floor(Math.random() * unknown.length)]; meet(x, y); }
+        else if (friends.length && Math.random() < 0.6) { const [x, y] = friends[Math.floor(Math.random() * friends.length)]; if (Math.random() < 0.5) chase(x.m, y.m); else chase(y.m, x.m); }
       }
     }
     if (fightRef.current) { fightRef.current.t -= dt; if (fightRef.current.t <= 0) split(); }
@@ -481,9 +508,9 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
           else if (q < 0.92) { b.act = 'sit'; b.actT = rnd(3, 6); }
           else b.queue = [{ to: V(rnd(27.5, 33), 0, rnd(-3, 3)) }];
         } else {
-          const strangers = npcs.filter((n) => !n.m.busy && !n.m.hidden && !n.friends.has(ME));
-          const anyFree = npcs.filter((n) => !n.m.busy && !n.m.hidden);
-          if (q < 0.18 && strangers.length) { const o = strangers[0]; meet(b, ME, o.m, o.id, () => o.friends.add(ME)); }
+          const strangers = npcs.filter((n) => !n.m.busy && !n.m.hidden && !rel.current.has(relKey(ME, n.id)));
+          const anyFree = npcs.filter((n) => !n.m.busy && !n.m.hidden && rel.current.get(relKey(ME, n.id)) === 'friend');
+          if (q < 0.3 && strangers.length && !fightRef.current) meet(me, strangers[0], (ok) => { if (ok) say('🐶', 'walk.friend'); });
           else if (q < 0.36) { const ks = ['ramp', 'hurdle', 'bridge', 'stumps']; b.queue = routes[ks[Math.floor(Math.random() * ks.length)]](); }
           else if (q < 0.48) b.queue = routes.circles();
           else if (q < 0.6 && anyFree.length) { const o = anyFree[Math.floor(Math.random() * anyFree.length)]; if (Math.random() < 0.5) chase(b, o.m); else chase(o.m, b); }
@@ -497,6 +524,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
 
     g.current.position.copy(b.pos);
     g.current.rotation.y = b.heading;
+    g.current.visible = !b.hidden;
     if (__DEBUG__) (window as any).__walkPet = [b.pos.x, b.pos.y, b.pos.z, a.action];
 
     // Correa: de su collar a la mano que la sujeta (fuera de cuadro, arriba a la izquierda).

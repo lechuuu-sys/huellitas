@@ -153,12 +153,24 @@ export function PetActor() {
     if (sleeping && L.exits && useGame.getState().save.room.current !== 'bedroom') useGame.getState().setRoom('bedroom');
     roomFx.bowlCarried = false; roomFx.wardrobe = 0;
     const start = sleeping ? v(L.bed) : v(L.center);
+    // Recién llegada del parque: entra al salón rascándose sin parar, sucia y oliendo mal.
+    const back = !sleeping && Date.now() - useGame.getState().backFromPark < 8000;
     brain.current = {
-      pos: start, heading: 0.6, pitch: 0, state: sleeping ? 'act' : 'idle', action: sleeping ? 'sleep' : 'idle', timer: sleeping ? Infinity : 1.2,
+      pos: start, heading: 0.6, pitch: 0, state: sleeping || back ? 'act' : 'idle', action: sleeping ? 'sleep' : back ? 'scratch' : 'idle', timer: sleeping ? Infinity : back ? 3.5 : 1.2,
       target: start.clone(), from: start.clone(), u: 0, dist: 0, run: false, then: null, face: null, faceCam: false,
       vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0, spd: 0, script: [], carry: null, groom: false,
       bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15,
     };
+    if (back) {
+      const b0 = brain.current;
+      b0.script = [
+        () => { b0.state = 'act'; b0.action = 'wash'; b0.timer = 1.2; },     // se sacude
+        () => { b0.state = 'act'; b0.action = 'scratch'; b0.timer = 3.2; }, // y vuelve a rascarse
+      ];
+      useGame.getState().setThought('🤢');
+      setTimeout(() => { if (useGame.getState().thought === '🤢') useGame.getState().setThought(null); }, 9000);
+      useGame.setState({ backFromPark: 0 });
+    }
   }
 
   const drag = useRef({ active: false, x: 0, y: 0, dist: 0, lastPet: 0, lastDist: 0 });
@@ -566,6 +578,7 @@ export function PetActor() {
     <>
       <group ref={group} onPointerDown={onDown} onPointerMove={onMove}>
         <PetModel species={species} look={look} anim={anim} youth={stageYouth} name={name} tagColor={tagColor} />
+        {species !== 'fish' && <Stink />}
         <Particles mode={species === 'dog' ? 'foam' : species === 'parrot' ? 'drops' : 'sparkle'} level={() => (anim.current.action === 'wash' && !groomFx.active ? 1 : 0)} />
         {L.mode === 'ground' && (
           <>
@@ -644,6 +657,47 @@ function Messes({ species, room }: { species: string; room: string }) {
         </group>
       ))}
     </>
+  );
+}
+
+// ───────────── Mal olor ─────────────
+/** Con la higiene muy baja: ondas verdosas que suben del pelo y un par de moscas revoloteando. */
+function Stink() {
+  const g = useRef<THREE.Group>(null!);
+  const puffs = useRef<(THREE.Mesh | null)[]>([]);
+  const flies = useRef<(THREE.Mesh | null)[]>([]);
+  const seeds = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ a: (i / 9) * TAU, o: Math.random(), r: rnd(0.2, 0.42) })), []);
+  useFrame((st) => {
+    const on = (useGame.getState().save.activePet?.needs.hygiene ?? 100) < 25;
+    g.current.visible = on;
+    if (!on) return;
+    const t = st.clock.elapsedTime;
+    puffs.current.forEach((m, i) => {
+      if (!m) return;
+      const sd = seeds[i], u = (sd.o + t * 0.35) % 1;
+      m.position.set(Math.cos(sd.a + u * 3) * (sd.r + u * 0.15), 0.6 + u * 1.1, Math.sin(sd.a + u * 3) * (sd.r + u * 0.15));
+      m.scale.setScalar(0.05 + u * 0.09);
+      (m.material as THREE.MeshStandardMaterial).opacity = 0.55 * (1 - u);
+    });
+    flies.current.forEach((m, i) => {
+      if (!m) return;
+      const a = t * (3.2 + i) + i * 2;
+      m.position.set(Math.cos(a) * 0.55, 1.1 + Math.sin(t * 7 + i) * 0.12, Math.sin(a * 1.3) * 0.5);
+    });
+  });
+  return (
+    <group ref={g} visible={false}>
+      {seeds.map((_, i) => (
+        <mesh key={i} ref={(m) => { puffs.current[i] = m; }}>
+          <sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#A6B35C" transparent opacity={0.5} roughness={1} depthWrite={false} />
+        </mesh>
+      ))}
+      {[0, 1].map((i) => (
+        <mesh key={i} ref={(m) => { flies.current[i] = m; }} scale={0.035}>
+          <sphereGeometry args={[1, 6, 6]} /><meshStandardMaterial color="#2B2B2B" />
+        </mesh>
+      ))}
+    </group>
   );
 }
 

@@ -69,6 +69,8 @@ interface GameState {
   walking: boolean;
   startWalk(): void;
   endWalk(relieved: boolean, park?: boolean): void;
+  /** Momento en que volvió del parque (para que llegue rascándose y oliendo mal). */
+  backFromPark: number;
   /** Hace una foto de la escena 3D y la guarda en el álbum. */
   takePhoto(): boolean;
   deletePhoto(id: string): void;
@@ -177,6 +179,7 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     walking: false,
+    backFromPark: 0,
     startWalk() {
       const pet = get().save.activePet;
       if (!pet) return;
@@ -192,10 +195,11 @@ export const useGame = create<GameState>((set, get) => {
       mutate((s) => {
         if (relieved) relievedOutside(s);
         if (park) afterPark(s);
+        s.room.current = 'living'; // al volver de la calle siempre se entra al salón
         const pet = s.activePet;
         if (pet && !s.memories.some((m) => m.type === 'first-walk' && m.petId === pet.id)) s.memories.push({ id: uid(), at: now(), type: 'first-walk', petId: pet.id, petName: pet.name });
       });
-      set({ walking: false, event: null });
+      set({ walking: false, event: null, backFromPark: park ? Date.now() : 0 });
       setTimeout(() => get().say('🏡', 'bubble.home', 3000), 800);
     },
 
