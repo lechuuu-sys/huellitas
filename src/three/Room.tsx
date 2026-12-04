@@ -491,13 +491,49 @@ function ParrotProps({ name, tagColor, tap, bowl, toy }: { name: string; tagColo
 
 function Aquarium({ name, tagColor, toy, deco, anemone }: { name: string; tagColor: string; toy?: string; deco?: string; anemone?: boolean }) {
   const tentacles = useRef<THREE.Group>(null);
-  const quality = useGame((s) => Math.round(Math.min(s.save.activePet!.needs.water, s.save.activePet!.needs.hygiene) / 10) / 10);
+  // Suciedad del agua (0 = limpia y transparente, 1 = muy sucia): depende de la calidad del agua y de la limpieza.
+  const dirtTarget = useGame((s) => 1 - Math.min(s.save.activePet!.needs.water, s.save.activePet!.needs.hygiene) / 100);
+  const feedId = useGame((s) => (s.event?.kind === 'feed' ? s.event.id : null));
+  const dirt = useRef(dirtTarget);
+  const waterMat = useRef<THREE.MeshStandardMaterial>(null!);
+  const algae = useRef<THREE.MeshStandardMaterial>(null!);
+  const specks = useRef<(THREE.Mesh | null)[]>([]);
+  const flakes = useRef<(THREE.Mesh | null)[]>([]);
+  const fed = useRef({ t0: -99, seeds: [] as { x: number; z: number; v: number; ph: number; c: number }[] });
+  const surface = useRef<THREE.Mesh>(null!);
   const [w, h, d] = TANK.size;
   const [cx, cy, cz] = TANK.center;
   const bubbles = useRef<(THREE.Mesh | null)[]>([]);
   const plants = useRef<(THREE.Group | null)[]>([]);
-  useFrame((state) => {
+  const CLEAN = useMemo(() => new THREE.Color('#CDEFFA'), []), DIRTY = useMemo(() => new THREE.Color('#7E8C45'), []);
+  const lastFeed = useRef(feedId);
+  useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
+    // Al darle de comer caen copos verdes desde la superficie, se mecen y se posan en el fondo.
+    if (feedId !== null && feedId !== lastFeed.current) {
+      fed.current = { t0: t, seeds: Array.from({ length: 18 }, () => ({ x: 0.35 + (Math.random() - 0.5) * 0.8, z: cz + (Math.random() - 0.5) * 0.6, v: 0.16 + Math.random() * 0.16, ph: Math.random() * 6, c: Math.random() })) };
+    }
+    lastFeed.current = feedId;
+    const top = cy + h / 2 - 0.13, floor = cy - h / 2 + 0.16;
+    flakes.current.forEach((m, i) => {
+      if (!m) return;
+      const sd = fed.current.seeds[i];
+      const age = t - fed.current.t0;
+      if (!sd || age > 14) { m.visible = false; return; }
+      m.visible = true;
+      const y = Math.max(floor, top - Math.max(0, age - i * 0.04) * sd.v);
+      m.position.set(cx + sd.x + Math.sin(t * 1.7 + sd.ph) * 0.05 * (y > floor ? 1 : 0), y, sd.z);
+      m.rotation.set(t * 1.3 + sd.ph, t * 0.9, 0);
+      const mat = m.material as THREE.MeshStandardMaterial;
+      mat.opacity = age > 10 ? Math.max(0, 1 - (age - 10) / 4) : 1; // se los ha comido / se deshacen
+    });
+    // El agua cambia de color poco a poco: se enturbia al ensuciarse y vuelve a ser transparente al limpiarla.
+    dirt.current += (dirtTarget - dirt.current) * Math.min(1, dt * 1.2);
+    const dd = Math.max(0, (dirt.current - 0.25) / 0.75);
+    if (waterMat.current) { waterMat.current.color.copy(CLEAN).lerp(DIRTY, dd); waterMat.current.opacity = 0.1 + dd * 0.5; }
+    if (algae.current) algae.current.opacity = dd * 0.55;
+    specks.current.forEach((m, i) => { if (!m) return; m.visible = dd > 0.15; m.position.set(cx + Math.sin(i * 7.1 + t * 0.15) * (w / 2 - 0.2), cy + Math.sin(i * 3.3 + t * 0.2) * (h / 2 - 0.2), cz + Math.cos(i * 5.7) * (d / 2 - 0.15)); });
+    if (surface.current) surface.current.position.y = top + 0.05 + Math.sin(t * 1.4) * 0.006;
     bubbles.current.forEach((m, i) => {
       if (!m) return;
       const u = (t * 0.35 + i * 0.17) % 1;
@@ -507,7 +543,6 @@ function Aquarium({ name, tagColor, toy, deco, anemone }: { name: string; tagCol
     plants.current.forEach((p, i) => { if (p) p.rotation.z = Math.sin(t * 0.9 + i) * 0.09; });
     tentacles.current?.children.forEach((c, i) => { c.rotation.z = Math.sin(t * 1.6 + i * 0.7) * 0.25; c.rotation.x = Math.cos(t * 1.3 + i) * 0.2; });
   });
-  const water = useMemo(() => new THREE.Color('#8FD3F0').lerp(new THREE.Color('#A8B86A'), 1 - quality), [quality]);
   return (
     <group>
       {/* mueble */}
@@ -565,13 +600,23 @@ function Aquarium({ name, tagColor, toy, deco, anemone }: { name: string; tagCol
       <mesh position={[cx + w / 2 - 0.2, cy + 0.1, cz - d / 2 + 0.14]}><boxGeometry args={[0.22, h - 0.5, 0.16]} /><Mat c="#4E5257" rough={0.5} /></mesh>
       {Array.from({ length: 6 }, (_, i) => <mesh key={i} ref={(m) => { bubbles.current[i] = m; }}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#FFFFFF" transparent opacity={0.7} /></mesh>)}
       {/* agua y cristal */}
-      <mesh position={[cx, cy - 0.05, cz]} renderOrder={1}><boxGeometry args={[w - 0.05, h - 0.14, d - 0.05]} /><meshStandardMaterial color={water} transparent opacity={0.22 + (1 - quality) * 0.2} roughness={0.1} depthWrite={false} /></mesh>
-      <mesh position={[cx, cy, cz]} renderOrder={2}><boxGeometry args={[w, h, d]} /><meshStandardMaterial color="#DFF3FB" transparent opacity={0.13} roughness={0.05} depthWrite={false} /></mesh>
+      <mesh position={[cx, cy - 0.07, cz]} renderOrder={1}><boxGeometry args={[w - 0.05, h - 0.18, d - 0.05]} /><meshStandardMaterial ref={waterMat} color="#CDEFFA" transparent opacity={0.1} roughness={0.1} depthWrite={false} /></mesh>
+      {/* superficie del agua, a la vista porque la pecera va abierta */}
+      <mesh ref={surface} position={[cx, cy + h / 2 - 0.08, cz]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={3}><planeGeometry args={[w - 0.06, d - 0.06]} /><meshStandardMaterial color="#E8F8FF" transparent opacity={0.28} roughness={0.05} metalness={0.2} depthWrite={false} /></mesh>
+      {/* verdín en el cristal y motas flotando cuando el agua está sucia */}
+      <mesh position={[cx, cy - 0.1, cz + d / 2 - 0.03]} renderOrder={2}><planeGeometry args={[w - 0.1, h - 0.3]} /><meshStandardMaterial ref={algae} color="#6E8A3A" transparent opacity={0} roughness={1} depthWrite={false} /></mesh>
+      {Array.from({ length: 14 }, (_, i) => <mesh key={i} ref={(m) => { specks.current[i] = m; }} visible={false}><sphereGeometry args={[0.018, 5, 4]} /><Mat c="#6B5B3A" /></mesh>)}
+      {/* copos de comida */}
+      {Array.from({ length: 18 }, (_, i) => <mesh key={i} ref={(m) => { flakes.current[i] = m; }} visible={false}><boxGeometry args={[0.085, 0.018, 0.07]} /><meshStandardMaterial color={i % 3 ? '#5FC23A' : '#9BE05A'} emissive="#3C8A1E" emissiveIntensity={0.35} transparent roughness={0.8} /></mesh>)}
+      {/* cristal: cuatro paredes, sin tapa */}
+      {([[0, 0, d / 2, w, 0], [0, 0, -d / 2, w, 0], [-w / 2, 0, 0, d, Math.PI / 2], [w / 2, 0, 0, d, Math.PI / 2]] as const).map(([x, y, z, ww, ry], i) => (
+        <mesh key={i} position={[cx + x, cy + y, cz + z]} rotation={[0, ry, 0]} renderOrder={2}><planeGeometry args={[ww, h]} /><meshStandardMaterial color="#DFF3FB" transparent opacity={0.13} roughness={0.05} depthWrite={false} side={THREE.DoubleSide} /></mesh>
+      ))}
       {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => <mesh key={`${sx}${sz}`} position={[cx + (sx * w) / 2, cy, cz + (sz * d) / 2]}><boxGeometry args={[0.05, h, 0.05]} /><Mat c="#7B8188" /></mesh>)}
       <mesh position={[cx, cy - h / 2 - 0.01, cz]}><boxGeometry args={[w + 0.06, 0.07, d + 0.06]} /><Mat c="#7B8188" /></mesh>
-      {/* tapa con iluminación */}
-      <mesh position={[cx, cy + h / 2 + 0.05, cz]} castShadow><boxGeometry args={[w + 0.06, 0.12, d + 0.06]} /><Mat c="#7B8188" /></mesh>
-      <mesh position={[cx, cy + h / 2 - 0.015, cz]}><boxGeometry args={[w - 0.4, 0.02, 0.2]} /><meshStandardMaterial color="#FFFFFF" emissive="#DFF6FF" emissiveIntensity={1.2} /></mesh>
+      {/* pecera abierta: solo el marco superior, sin tapa */}
+      {[[0, d / 2, w + 0.06, 0.05], [0, -d / 2, w + 0.06, 0.05]].map(([x, z, ww, dd], i) => <mesh key={i} position={[cx + x, cy + h / 2, cz + z]}><boxGeometry args={[ww, 0.05, dd]} /><Mat c="#7B8188" /></mesh>)}
+      {[-1, 1].map((sx) => <mesh key={sx} position={[cx + (sx * w) / 2, cy + h / 2, cz]}><boxGeometry args={[0.05, 0.05, d + 0.06]} /><Mat c="#7B8188" /></mesh>)}
       <pointLight position={[cx, cy + 0.3, cz]} color="#CFEFFF" intensity={1.6} distance={3.5} decay={1.5} />
       {/* pegatina identificativa en el exterior del cristal */}
       <NameTag name={name} shape="sticker" color={tagColor} width={0.72} position={[cx - w / 2 + 0.5, cy - h / 2 + 0.3, cz + d / 2 + 0.012]} />

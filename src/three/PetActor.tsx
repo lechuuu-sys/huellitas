@@ -9,7 +9,7 @@ import { getBreed, getLook, PERSONALITY_MODS } from '../sim/catalog';
 import { growthScale, isNight, youthOf } from '../sim/engine';
 import { useGame, type SceneEvent } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
-import { damp, daylight, groomFx, newAnim, petFocus, petScreen, roomFx, type AnimAction } from './common';
+import { damp, daylight, groomFx, knockPulse, newAnim, petFocus, petScreen, roomFx, type AnimAction } from './common';
 import { LAYOUT, TANK, type Layout, type V3 } from './layout';
 import type { RoomId } from '../sim/types';
 import { PetModel } from './pets/PetModel';
@@ -25,7 +25,7 @@ interface Brain {
   state: 'idle' | 'move' | 'act'; action: AnimAction; timer: number;
   target: THREE.Vector3; from: THREE.Vector3; u: number; dist: number; run: boolean; then: Then | null;
   face: number | null; faceCam: boolean; vel: THREE.Vector3; lastVocal: number; lastApproach: number; kicks: number; mess: string | null; age: number; spd: number; script: (() => void)[]; carry: string | null; groom: boolean;
-  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number; lastRoom: number; bowlUntil: number;
+  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number; lastRoom: number; bowlUntil: number; frenzyUntil: number; lastKnock: number; knockHit: number;
 }
 
 type Fx = 'foam' | 'drops' | 'sparkle' | 'air';
@@ -159,7 +159,7 @@ export function PetActor() {
       pos: start, heading: 0.6, pitch: 0, state: sleeping || back ? 'act' : 'idle', action: sleeping ? 'sleep' : back ? 'scratch' : 'idle', timer: sleeping ? Infinity : back ? 3.5 : 1.2,
       target: start.clone(), from: start.clone(), u: 0, dist: 0, run: false, then: null, face: null, faceCam: false,
       vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0, spd: 0, script: [], carry: null, groom: false,
-      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15, lastRoom: -10, bowlUntil: 0,
+      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15, lastRoom: -10, bowlUntil: 0, frenzyUntil: 0, lastKnock: -12, knockHit: -1,
     };
     if (back) {
       const b0 = brain.current;
@@ -254,6 +254,14 @@ export function PetActor() {
       if (b.bowl) { b.bowl = false; roomFx.bowlCarried = false; st.setThought(null); }
       b.heading = Math.atan2(-b.pos.x, -b.pos.z); // entra mirando hacia el centro
     };
+    /** Pez contento: nada muy rápido en todas direcciones por toda la pecera. */
+    const frenzy = (secs = 5) => {
+      b.frenzyUntil = now + secs; b.script = [];
+      const n = Math.round(secs * 1.6);
+      go(randomSpot(), true);
+      for (let i = 0; i < n; i++) b.script.push(() => go(randomSpot(), true));
+      b.script.push(() => act('happy', 1, { faceCam: true }));
+    };
     const here: RoomId = L.exits ? st.save.room.current : 'living';
     /** Al terminar un paso: continúa el guion en curso (p. ej. pasear el palo) o queda libre. */
     const next = (dur: number) => { const f = b.script.shift(); if (f) f(); else idle(dur); };
@@ -271,15 +279,27 @@ export function PetActor() {
       lastEvent.current = ev.id;
       if (ev.kind !== 'pet') dropBowl(); // cualquier orden (p. ej. darle de comer) le hace soltarlo
       switch (ev.kind) {
-        case 'feed': inRoom('living'); b.kicks = 0; b.script = []; go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI }); break;
+        case 'feed':
+          inRoom('living'); b.kicks = 0; b.script = [];
+          if (L.mode === 'swim') { // sube a por los copos y los va siguiendo mientras caen
+            const f = v(L.food);
+            go(f.clone().setY(f.y - 0.12), true, { action: 'eat', dur: 1.3, faceCam: true });
+            b.script = [
+              () => go(new THREE.Vector3(f.x + rnd(-0.3, 0.3), 1.72, f.z + rnd(-0.1, 0.15)), true, { action: 'eat', dur: 1.4, faceCam: true }),
+              () => go(new THREE.Vector3(f.x + rnd(-0.35, 0.35), L.bounds.min[1] + 0.04, f.z + rnd(-0.1, 0.15)), false, { action: 'eat', dur: 2.2, faceCam: true }),
+              () => act('happy', 1.2, { faceCam: true }),
+            ];
+          } else go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI });
+          break;
         case 'water':
           inRoom('living');
-          if (L.mode === 'swim') act('happy', 2.6); else go(stand(L.water), true, { action: 'drink', dur: 2.6, face: Math.PI });
+          if (L.mode === 'swim') frenzy(5); else go(stand(L.water), true, { action: 'drink', dur: 2.6, face: Math.PI });
           break;
-        case 'clean': inRoom('bathroom'); go(v(L.wash), false, { action: 'wash', dur: 3.8, faceCam: true }); break;
+        case 'clean': inRoom('bathroom'); go(v(L.wash), false, { action: 'wash', dur: 3.8, faceCam: true }); if (L.mode === 'swim') b.script = [() => frenzy(4)]; break;
         case 'play':
           inRoom('living');
           if (L.mode === 'ground') { b.kicks = 3; kick(); }
+          else if (L.mode === 'swim') frenzy(6);
           else go(v(L.toy), true, { action: 'happy', dur: 2.4, faceCam: L.mode === 'perch' });
           break;
         case 'attention': go(v(L.front), true, { action: 'attention', dur: 3.6, faceCam: true }); st.say('👋', 'bubble.hello', 2500); break;
@@ -319,7 +339,7 @@ export function PetActor() {
           mark(p);
           break;
         }
-        case 'grow': case 'happy': if (!b.groom) act('happy', 1.8, { faceCam: true }); break;
+        case 'grow': case 'happy': if (L.mode === 'swim') frenzy(4); else if (!b.groom) act('happy', 1.8, { faceCam: true }); break;
         case 'serve': { // el producto aparece en su plato: va hasta allí y se lo come
           inRoom('living'); b.kicks = 0; b.script = [];
           const at = L.plate ? (L.mode === 'ground' ? stand(L.plate) : v(L.plate)) : v(L.food);
@@ -423,7 +443,7 @@ export function PetActor() {
         if (b.u >= 1) speed = 0;
       } else {
         const d = b.pos.distanceTo(to);
-        speed = (b.run ? 1.25 : 0.42) * energy;
+        speed = (now < b.frenzyUntil ? 2.6 : b.run ? 1.25 : 0.42) * energy;
         if (d < 0.16) speed = 0;
         else {
           const des = to.clone().sub(b.pos).multiplyScalar(speed / d);
@@ -459,7 +479,17 @@ export function PetActor() {
         const r = Math.random();
         const night = daylight() < 0.35;
         if (L.mode === 'swim') {
-          if (n.food < 35 && r < 0.4) go(v(L.food), false, { action: 'sniff', dur: 1.5 });
+          const low = (['food', 'water', 'hygiene', 'fun', 'rest', 'health'] as const).filter((k) => n[k] < 40).sort((x, y) => n[x] - n[y])[0];
+          const mood = (n.food + n.water + n.hygiene + n.fun) / 4;
+          if (low && now - b.lastKnock > 14 && !pet.sleeping) {
+            // Se acerca al cristal mirándote y lo golpea con el morro para decirte lo que necesita.
+            b.lastKnock = now;
+            const emoji = { food: '🦐', water: '💧', hygiene: '🧽', fun: '🎈', rest: '💤', health: '🩺' }[low];
+            go(v(L.front).setY(1.68).setZ(-0.9), true, { action: 'knock', dur: 5.4, faceCam: true });
+            b.script = [() => { st.setThought(null); idle(1.5); }];
+            setTimeout(() => { if (b.action === 'knock') st.setThought(emoji); }, 900);
+          } else if (mood > 72 && r < 0.14) frenzy(rnd(3, 5));
+          else if (n.food < 35 && r < 0.4) go(v(L.food), false, { action: 'sniff', dur: 1.5 });
           else if (r < 0.12 && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 2.5, face: 0 }); }
           else if (r < 0.25) go(v(L.bed), false, { action: 'sit', dur: rnd(2, 4) }); // se esconde entre las plantas
           else { go(randomSpot(), false); b.then = null; }
@@ -530,6 +560,10 @@ export function PetActor() {
         else if (r < 0.93 && now - b.lastVocal > 28 / (mods.vocal * (breed.vocal ?? 1))) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
         else idle(rnd(1, 2.5) * calm);
       }
+    }
+    if (b.state === 'act' && b.action === 'knock') {
+      const { hit } = knockPulse(now);
+      if (hit >= 0 && hit !== b.knockHit) { b.knockHit = hit; setTimeout(() => sfx.play('knock'), 110); }
     }
     a.speed = speed;
 

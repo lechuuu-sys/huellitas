@@ -171,6 +171,7 @@ export const sfx = {
       case 'wake': [330, 392, 523].forEach((f, i) => tone(c, t + i * 0.14, f, f, 0.25, 'sine', 0.15)); break;
       case 'grow': [392, 494, 587, 784].forEach((f, i) => tone(c, t + i * 0.13, f, f, 0.3, 'triangle', 0.18)); break;
       case 'tap': tone(c, t, 700, 900, 0.06, 'sine', 0.12); break;
+      case 'knock': tone(c, t, 2400, 1900, 0.04, 'sine', 0.22); noise(c, t, 0.03, 3500, 0.12, 3); break; // toc en el cristal
       case 'ok': tone(c, t, 587, 587, 0.1, 'triangle', 0.15); tone(c, t + 0.1, 784, 784, 0.18, 'triangle', 0.15); break;
     }
   },

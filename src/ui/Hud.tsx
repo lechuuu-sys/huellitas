@@ -50,12 +50,15 @@ function Needs() {
   );
 }
 
+/** El pez piensa en gambitas y en que le limpien la pecera. */
+const FISH_THOUGHT: Partial<Record<NeedKey, string>> = { food: '🦐', hygiene: '🧽' };
 const THOUGHT: Record<NeedKey, string> = { food: '🍖', water: '💧', rest: '😴', fun: '🎾', hygiene: '🤢', health: '🤒' };
 
 /** Nube de pensamiento sobre la cabeza de la mascota: muestra con un emoji la necesidad que tiene más baja. */
 function Thought({ hidden }: { hidden: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const need = useGame((s) => { const p = s.save.activePet!; return p.sleeping ? null : mostUrgent(p); });
+  const fish = useGame((s) => s.save.activePet!.species === 'fish');
   const own = useGame((s) => s.thought); // lo que piensa por iniciativa propia (🦮 junto a la puerta, 🍖 con el plato)
   useEffect(() => {
     let raf = 0;
@@ -67,7 +70,7 @@ function Thought({ hidden }: { hidden: boolean }) {
     return () => cancelAnimationFrame(raf);
   }, []);
   if ((!need && !own) || hidden) return null;
-  return <div ref={el} className={`thought ${own ? 'own' : ''}`} role="status" aria-label={need ? t(`need.${need}`) : ''}><span>{own ?? THOUGHT[need!]}</span></div>;
+  return <div ref={el} className={`thought ${own ? 'own' : ''}`} role="status" aria-label={need ? t(`need.${need}`) : ''}><span>{own ?? (fish && need ? FISH_THOUGHT[need] ?? THOUGHT[need] : THOUGHT[need!])}</span></div>;
 }
 
 function Hearts() {

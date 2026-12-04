@@ -105,3 +105,11 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 
 ## v0.14.1
 - Corregido: si le dabas de comer mientras te enseñaba el plato vacío, se quedaba con el plato pegado a la boca. Ahora lo suelta al comer, al recibir cualquier orden o pasados unos segundos.
+
+## v0.15 — Peces
+- Pecera abierta (sin tapa), con superficie del agua visible.
+- Al dar de comer caen copos verdes desde la superficie; el pez sube a por ellos y los sigue hasta el fondo.
+- El agua se enturbia (color verdoso, verdín en el cristal y motas) según la calidad del agua y la limpieza, y vuelve a ser transparente al cambiarla o limpiarla.
+- Contento (jugar, agua nueva, tras limpiar o con las necesidades altas): nada muy rápido en todas direcciones.
+- Si le falta algo, se acerca al cristal mirándote y lo golpea con el morro (tres toques con sonido) mientras piensa lo que necesita (🦐, 💧, 🧽, 🎈, 💤, 🩺).
+- Rediseño tierno de todos los peces: cuerpo rechoncho, ojos enormes, mofletes y boquita que se mueve. Pez payaso con franjas blancas bordeadas de negro que abrazan el cuerpo, aletas con borde negro y dorsal en dos lóbulos.

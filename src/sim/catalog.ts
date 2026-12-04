@@ -124,7 +124,7 @@ export const BREEDS: Record<Species, Breed[]> = {
     { id: 'guppy', name: 'Guppy', trait: 'Pequeño y rapidísimo', energy: 1.3,
       colors: f({ tall: 0.75, long: 1.05, tailSize: 1.4, size: 0.65 }, [['Arcoíris', '#C9CED6', '#F0763D', '#E9EDF2'], ['Azul neón', '#9FB7C9', '#3C8FE0', '#DDE7EE'], ['Amarillo', '#E8DFA8', '#F2C53D', '#F7F1CF']]) },
     { id: 'payaso', name: 'Pez payaso', trait: 'Le encanta esconderse entre las anémonas', energy: 1.05,
-      colors: f({ tall: 1.05, long: 0.95, tailSize: 1.0, size: 0.82 }, [['Naranja clásico', '#F2761E', '#F07A22', '#F59A4F', { bands: '#FFFFFF' }], ['Negro y blanco', '#2E2E33', '#2E2E33', '#46464C', { bands: '#FFFFFF' }]]) },
+      colors: f({ tall: 1.05, long: 1.0, tailSize: 0.95, size: 0.85 }, [['Naranja clásico', '#FF7A1F', '#FF8C2E', '#FFA552', { bands: '#FFFFFF' }], ['Negro y blanco', '#2E2E33', '#3A3A40', '#46464C', { bands: '#FFFFFF' }]]) },
     { id: 'angel', name: 'Pez ángel', trait: 'Nada despacio, con mucha elegancia', energy: 0.8,
       colors: f({ tall: 1.6, long: 0.8, tailSize: 0.9, size: 1 }, [['Plateado', '#D9DEE3', '#BFC6CD', '#F1F3F5', { stripes: '#3F4349' }], ['Dorado', '#F0D58A', '#E3B95A', '#F8EBC0'], ['Mármol', '#E6E6E3', '#55555B', '#F5F5F2', { stripes: '#2F2F35' }]]) },
   ],

@@ -5,7 +5,17 @@ import type { Species } from '../sim/types';
 /** Acciones que saben representar los modelos. El cerebro (PetActor) decide cuál toca. */
 export type AnimAction =
   | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek' | 'no' | 'pee'
-  | 'hide' | 'chew' | 'paw' | 'scratch' | 'lick' | 'bow';
+  | 'hide' | 'chew' | 'paw' | 'scratch' | 'lick' | 'bow' | 'knock';
+
+/** Golpecitos del pez contra el cristal: tres toques seguidos y una pausa (ciclo de 1,8 s).
+ *  Devuelve cuánto avanza el morro (0…1) y el número de toque en curso, para sincronizar el sonido. */
+export function knockPulse(t: number): { push: number; hit: number } {
+  const c = t % 1.8;
+  const hit = Math.floor(c / 0.32);
+  if (hit > 2) return { push: 0, hit: -1 };
+  const u = (c % 0.32) / 0.32;
+  return { push: u < 0.35 ? Math.sin((u / 0.35) * Math.PI * 0.5) : Math.max(0, 1 - (u - 0.35) / 0.5), hit: Math.floor(t / 1.8) * 3 + hit };
+}
 
 /** Estado de animación compartido entre el cerebro y el modelo (mutable, sin re-render). */
 export interface Anim {
