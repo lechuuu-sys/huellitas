@@ -121,3 +121,6 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 - Ave: cría/infante → pollito; guacamayo adulto → guacamaya; resto de aves adultas → pájaro cantor.
 - Pez: burbujas sintetizadas. Si una grabación no carga, se usa la voz sintetizada.
 - Los audios entran en la caché sin conexión de la PWA.
+
+## v0.16.1
+- Pantalla de elegir mascota: las voces son las grabadas y de cría. Las grabaciones se descargan al abrir la app y, si aún se están preparando, se espera a ellas en vez de usar la voz sintetizada. Corregido que el primer sonido tras abrir la app quedara bloqueado.

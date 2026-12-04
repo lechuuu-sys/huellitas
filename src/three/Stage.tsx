@@ -30,7 +30,7 @@ function ShowPet({ species, breed, colorIdx, x = 0, selected = false, spin = fal
   });
   const s = (look as any).size * (fish ? 1.1 : 1) * (spin ? 1.25 : 1);
   return (
-    <group position={[x, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); sfx.unlock(); sfx.play('voice', species); happy.current = 1.3; onPick?.(); }}>
+    <group position={[x, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); sfx.unlock(); sfx.play('voice', species, { stage: 'baby' }); happy.current = 1.3; onPick?.(); }}>
       <mesh position={[0, -0.12, 0]}><cylinderGeometry args={[0.95, 1.05, 0.24, 36]} /><Mat c={PED[species]} /></mesh>
       <mesh position={[0, 0.005, 0]}><cylinderGeometry args={[0.8, 0.8, 0.01, 36]} /><Mat c={selected ? '#FFFFFF' : '#FBF5E6'} /></mesh>
       <group ref={g} position={[0, fish ? 1.05 : 0, 0]} scale={s}>

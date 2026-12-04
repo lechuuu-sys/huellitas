@@ -91,17 +91,27 @@ let voice: Voice = { species: 'dog', pitch: 1, kind: 'normal' };
 
 // ───────────── Grabaciones ─────────────
 const buffers: Partial<Record<ClipId, AudioBuffer>> = {};
+const ready: Partial<Record<ClipId, Promise<AudioBuffer | null>>> = {};
 let loading = false;
+// Las grabaciones se descargan nada más abrir la app (no hace falta tocar nada para esto);
+// solo la decodificación espera al primer toque, porque necesita el contexto de audio.
+const raw: Partial<Record<ClipId, Promise<ArrayBuffer | null>>> = {};
+if (typeof fetch !== 'undefined' && typeof window !== 'undefined')
+  (Object.keys(CLIPS) as ClipId[]).forEach((id) => { raw[id] = fetch(CLIPS[id].url).then((r) => r.arrayBuffer()).catch(() => null); });
 let lastClip = '';
 /** Descarga y decodifica las grabaciones una sola vez (tras el primer toque). */
 function loadClips(c: Ctx) {
   if (loading) return;
   loading = true;
-  (Object.keys(CLIPS) as ClipId[]).forEach(async (id) => {
-    try {
-      const data = await (await fetch(CLIPS[id].url)).arrayBuffer();
-      buffers[id] = await new Promise<AudioBuffer>((ok, ko) => c.decodeAudioData(data, ok, ko));
-    } catch { /* si falla, se usa la voz sintetizada */ }
+  (Object.keys(CLIPS) as ClipId[]).forEach((id) => {
+    ready[id] = (async () => {
+      try {
+        const data = (await raw[id]) ?? (await (await fetch(CLIPS[id].url)).arrayBuffer());
+        const buf = await new Promise<AudioBuffer>((ok, ko) => c.decodeAudioData(data.slice(0), ok, ko));
+        buffers[id] = buf;
+        return buf;
+      } catch { return null; } // si falla, se usa la voz sintetizada
+    })();
   });
 }
 
@@ -131,7 +141,18 @@ function playClip(c: Ctx, t: number, v: Voice): boolean {
   const pick = clipFor(v);
   if (!pick) return false;
   const buf = buffers[pick.id];
-  if (!buf) return false;
+  if (!buf) {
+    // Aún se está preparando (p. ej. el primer toque al abrir la app): suena en cuanto esté lista,
+    // y solo si de verdad no se puede cargar se recurre a la voz sintetizada.
+    const p = ready[pick.id];
+    if (!p) return false;
+    const asked = performance.now();
+    void p.then((b) => {
+      if (performance.now() - asked > 2500) return; // ya no viene a cuento
+      if (b) playClip(c, c.currentTime + 0.01, v); else VOICE[v.species](c, c.currentTime + 0.01, v);
+    });
+    return true;
+  }
   const clip = CLIPS[pick.id];
   const part = pick.fixed ? clip.parts[0] : clip.parts[Math.floor(Math.random() * clip.parts.length)];
   let from = part[0], len = part[1] - part[0];
@@ -202,7 +223,7 @@ const VOICE: Record<Species, (c: Ctx, t: number, v: Voice) => void> = {
   parrot: (c, t, v) => { [0, 0.11, 0.24].forEach((dt, i) => { tone(c, t + dt, (1700 + i * 380) * v.pitch, (2500 - i * 150) * v.pitch, 0.08, 'sine', 0.16); tone(c, t + dt, (3400 + i * 500) * v.pitch, 4200 * v.pitch, 0.05, 'triangle', 0.04); }); },
   fish: (c, t, v) => { [0, 0.13, 0.29, 0.38].forEach((dt, i) => tone(c, t + dt, (260 + i * 110) * v.pitch, (720 + i * 160) * v.pitch, 0.07, 'sine', 0.2)); },
 };
-let lastVoice = 0;
+let lastVoice = -10; // el reloj del audio empieza en 0: que el primer sonido no quede bloqueado
 
 export const sfx = {
   enabled: true,
@@ -218,7 +239,11 @@ export const sfx = {
   /** Voz de la mascota activa (especie, edad y raza). */
   setVoice(v: Voice) { voice = v; },
   play(name: string, species: Species = 'dog', override?: Partial<Voice>) {
-    if (!this.enabled || !ctx || ctx.state !== 'running' || document.hidden) return;
+    if (!this.enabled || !ctx || document.hidden) return;
+    if (ctx.state !== 'running') { // recién desbloqueado: suena en cuanto el audio esté listo
+      if (name === 'voice' || name === 'attention') void ctx.resume().then(() => { if (ctx!.state === 'running') this.play(name, species, override); }).catch(() => {});
+      return;
+    }
     const c = ctx, t = c.currentTime + 0.01;
     switch (name) {
       case 'voice': case 'attention': {
