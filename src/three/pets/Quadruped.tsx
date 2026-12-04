@@ -11,6 +11,19 @@ import { blink, damp, Mat, NameTag, shade, type PetModelProps } from '../common'
 
 const PI = Math.PI;
 
+/** Silueta de oreja de murciélago (triángulo de punta redonda), con relieve suave. */
+const BAT = (() => {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.15, 0);
+  sh.lineTo(-0.07, 0.25);
+  sh.quadraticCurveTo(0, 0.37, 0.07, 0.25);
+  sh.lineTo(0.15, 0);
+  sh.quadraticCurveTo(0, -0.05, -0.15, 0);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3, curveSegments: 10 });
+  g.translate(0, 0, -0.02);
+  return g;
+})();
+
 function Ear({ type, side, c, inner }: { type: string; side: 1 | -1; c: string; inner: string }) {
   switch (type) {
     case 'floppy':
@@ -21,6 +34,15 @@ function Ear({ type, side, c, inner }: { type: string; side: 1 | -1; c: string; 
         <group position={[0.33 * side, 0.21, -0.01]} rotation={[0.1, 0, -0.55 * side]}>
           <mesh position={[0.04 * side, -0.15 * len, 0.02]} scale={[0.55, len, 1.15]} castShadow><sphereGeometry args={[0.15, 18, 14]} /><Mat c={c} /></mesh>
           <mesh position={[0.075 * side, -0.16 * len, 0.03]} scale={[0.3, len * 0.8, 0.9]}><sphereGeometry args={[0.13, 12, 10]} /><Mat c={inner} /></mesh>
+        </group>
+      );
+    }
+    case 'bat': {
+      // Orejas de murciélago del bulldog francés: base ancha, punta redondeada, tiesas y abiertas hacia delante.
+      return (
+        <group position={[0.17 * side, 0.27, 0.0]} rotation={[0.06, -0.35 * side, -0.3 * side]}>
+          <mesh geometry={BAT} castShadow><Mat c={c} /></mesh>
+          <mesh geometry={BAT} position={[0, 0.035, 0.03]} scale={[0.62, 0.72, 0.6]}><Mat c="#F2B3AE" /></mesh>
         </group>
       );
     }
@@ -97,7 +119,9 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
   const legs = [useRef<THREE.Group>(null!), useRef<THREE.Group>(null!), useRef<THREE.Group>(null!), useRef<THREE.Group>(null!)];
   const phase = useRef(0);
 
-  const L = 0.24 * look.legs;
+  /** 0 = cachorro, 1 = adulto: al madurar cambian las proporciones, no solo el tamaño. */
+  const mat = 1 - youth;
+  const L = 0.24 * look.legs * (1 + 0.32 * mat);
   const lng = look.long ?? 1, wd = look.wide ?? 1;
   /** Cuánto se alarga el cuerpo hacia delante y hacia atrás (salchicha). */
   const ext = 0.41 * (lng - 1);
@@ -106,8 +130,10 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
   const earC = look.ears ?? shade(look.base, cat ? -0.3 : -0.62);
   const snoutC = look.points ?? look.second;
   const paw = look.points ? look.points : look.second;
-  const headScale = 1.2 + 0.2 * youth;
-  const snoutZ = 0.55 + look.snout * 0.5;
+  const headScale = 0.98 + 0.44 * youth;
+  const snoutZ = 0.55 + look.snout * (0.5 + 0.45 * mat);
+  const eyeK = 1 - 0.3 * mat;
+  const earK = 1 + 0.2 * mat;
   const noseZ = 0.25 + 0.14 * snoutZ * 0.95;
   const eyeC = look.eye;
   const headY = L + 0.66;
@@ -196,7 +222,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
 
   const legPos: [number, number][] = [[0.17 * bw, 0.2 + ext * 0.85], [-0.17 * bw, 0.2 + ext * 0.85], [0.17 * bw, -0.22 - ext * 0.85], [-0.17 * bw, -0.22 - ext * 0.85]];
   const Eye = ({ s }: { s: 1 | -1 }) => (
-    <group position={[0.155 * s, 0.01, 0.262]} rotation={[0, 0.18 * s, 0]}>
+    <group position={[0.155 * s, 0.02 + 0.02 * mat, 0.262]} rotation={[0, 0.18 * s, 0]} scale={eyeK}>
       {eyeC ? (
         <>
           <mesh scale={[1, 1.12, 0.5]}><sphereGeometry args={[0.092, 18, 14]} /><Mat c={eyeC} rough={0.25} /></mesh>
@@ -214,7 +240,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
   return (
     <group ref={root}>
       <group ref={body} position={[0, L + 0.27, -0.02]}>
-        <mesh scale={[bw, 0.96, 1.2 * lng]} castShadow><sphereGeometry args={[0.34, 24, 18]} /><Mat c={look.base} /></mesh>
+        <mesh scale={[bw, 0.96, 1.2 * lng * (1 + 0.12 * mat)]} castShadow><sphereGeometry args={[0.34, 24, 18]} /><Mat c={look.base} /></mesh>
         <mesh position={[0, -0.07, 0.17 + ext]} scale={[bw * 0.86, 0.82, 0.9]}><sphereGeometry args={[0.28, 18, 14]} /><Mat c={look.second} /></mesh>
         {look.mask && <mesh position={[0, 0.075, -0.03]} scale={[bw * 0.97, 0.82, 1.14 * lng]}><sphereGeometry args={[0.345, 20, 14]} /><Mat c={look.mask} /></mesh>}
         {look.stripes && [-0.2, -0.05, 0.1].map((z0) => {
@@ -241,8 +267,8 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
         {look.fluff && cat && <mesh position={[0, -0.08, -0.02]} scale={[1.32, 0.95, 0.75]}><sphereGeometry args={[0.33, 18, 14]} /><Mat c={look.second} /></mesh>}
         {look.fluff && !cat && <mesh position={[0, 0.27, 0]} castShadow><sphereGeometry args={[0.2, 14, 12]} /><Mat c={look.second} /></mesh>}
         {/* hocico pequeño, nariz y sonrisa */}
-        <mesh position={[0, look.jowls ? -0.13 : -0.105, 0.25]} scale={[cat ? 1.0 : look.jowls ? 1.6 : 1.15, look.jowls ? 0.92 : 0.78, snoutZ]}><sphereGeometry args={[0.14, 18, 14]} /><Mat c={snoutC} /></mesh>
-        {look.jowls && [1, -1].map((s) => <mesh key={s} position={[0.11 * s, -0.2, 0.26]} scale={[0.9, 1.1, 0.8]}><sphereGeometry args={[0.085, 12, 10]} /><Mat c={snoutC} /></mesh>)}
+        <mesh position={[0, look.jowls ? -0.13 : -0.105, 0.25]} scale={[cat ? 1.0 : look.jowls ? 1.38 : 1.15, look.jowls ? 0.85 : 0.78, snoutZ]}><sphereGeometry args={[0.14, 18, 14]} /><Mat c={snoutC} /></mesh>
+        {look.jowls && [1, -1].map((s) => <mesh key={s} position={[0.1 * s, -0.17, 0.27]} scale={[0.75, 0.85, 0.7]}><sphereGeometry args={[0.085, 12, 10]} /><Mat c={snoutC} /></mesh>)}
         {look.jowls && <mesh position={[0, 0.16, 0.24]} rotation={[0.4, 0, 0]} scale={[1.6, 0.25, 0.4]}><torusGeometry args={[0.07, 0.012, 6, 14, Math.PI]} /><Mat c={shade(look.base, -0.25)} /></mesh>}
         <mesh position={[0, -0.065, noseZ]} scale={[1.3, 0.85, 0.8]}><sphereGeometry args={[cat ? 0.03 : 0.045, 12, 10]} /><Mat c={cat ? '#E98C99' : '#3A2E2B'} rough={0.3} /></mesh>
         {[1, -1].map((s) => (
@@ -254,17 +280,17 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
         )))}
         <group ref={eyes}><Eye s={1} /><Eye s={-1} /></group>
         {[1, -1].map((s) => (
-          <mesh key={s} position={[0.235 * s, -0.09, 0.2]} scale={[1, 0.65, 0.4]}><sphereGeometry args={[0.07, 12, 8]} /><meshStandardMaterial color="#F7A1A6" transparent opacity={0.7} roughness={1} /></mesh>
+          <mesh key={s} position={[0.235 * s, -0.09, 0.2]} scale={[1, 0.65, 0.4]}><sphereGeometry args={[0.07, 12, 8]} /><meshStandardMaterial color="#F7A1A6" transparent opacity={0.2 + 0.5 * youth} roughness={1} /></mesh>
         ))}
-        <group ref={earL}><Ear type={look.ear === 'mixed' ? 'floppy' : look.ear} side={1} c={earC} inner={look.ear === 'floppy' || look.ear === 'long' || look.ear === 'mixed' ? shade(earC, -0.35) : '#F5B9B4'} /></group>
-        <group ref={earR}><Ear type={look.ear === 'mixed' ? 'pointy' : look.ear} side={-1} c={earC} inner="#F5B9B4" /></group>
+        <group ref={earL} scale={earK}><Ear type={look.ear === 'mixed' ? 'floppy' : look.ear} side={1} c={earC} inner={look.ear === 'floppy' || look.ear === 'long' || look.ear === 'mixed' ? shade(earC, -0.35) : '#F5B9B4'} /></group>
+        <group ref={earR} scale={earK}><Ear type={look.ear === 'mixed' ? 'pointy' : look.ear} side={-1} c={earC} inner="#F5B9B4" /></group>
       </group>
 
       {/* collar e identificación */}
       {name !== undefined && (
         <group>
           {/* Collar ancho que rodea el cuello por fuera del pelo, con hebilla y la placa colgando de él */}
-          <group position={[0, L + 0.375, 0.135 + ext]} rotation={[Math.PI / 2 + 0.55, 0, 0]}>
+          <group position={[0, L + 0.375 - 0.02 * mat, 0.135 + ext - 0.03 * mat]} rotation={[Math.PI / 2 + 0.55, 0, 0]} scale={1 - 0.2 * mat}>
             <mesh scale={[bw * 1.02, 1, 1.7]} castShadow><torusGeometry args={[0.35, 0.045, 10, 32]} /><Mat c={tagColor!} rough={0.45} /></mesh>
             <mesh position={[0, 0.37, 0]} scale={[1, 0.6, 1.6]}><boxGeometry args={[0.11, 0.06, 0.07]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
           </group>

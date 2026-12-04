@@ -12,7 +12,7 @@ export interface QuadLook {
   mask?: string;       // manto / máscara oscura (pastor, husky, beagle)
   points?: string;     // extremidades oscuras (siamés, ragdoll)
   eye?: string;
-  ear: 'floppy' | 'long' | 'pointy' | 'big' | 'round' | 'mixed' | 'tuft';
+  ear: 'floppy' | 'long' | 'pointy' | 'big' | 'round' | 'mixed' | 'tuft' | 'bat';
   tail: 'long' | 'curl' | 'fluffy' | 'thin' | 'pom' | 'cat' | 'catfluffy' | 'stub';
   /** Cuerpo más ancho (bulldog) o más largo (salchicha). */
   wide?: number;
@@ -81,8 +81,8 @@ export const BREEDS: Record<Species, Breed[]> = {
       colors: q({ ear: 'floppy', tail: 'pom', size: 0.85, snout: 0.9, legs: 1, fluff: true }, [['Blanco', '#F7F3EC', '#FFFFFF'], ['Albaricoque', '#E8B98A', '#F3D2AE'], ['Negro', '#45403E', '#5A5350']]) },
     { id: 'chihuahua', name: 'Chihuahua', trait: 'Pequeño y con muchísima energía: corre, juega y ladra', energy: 1.4, vocal: 2.2, voice: 'small',
       colors: q({ ear: 'big', tail: 'thin', size: 0.66, snout: 0.7, legs: 0.85 }, [['Canela', '#D9A66B', '#F3DFC0'], ['Crema', '#F0DDB8', '#FBF2DC'], ['Chocolate', '#7C5236', '#D9B48A']]) },
-    { id: 'bulldog', name: 'Bulldog', trait: 'Tranquilo, cabezota y muy cariñoso; ronca al dormir', energy: 0.8, vocal: 0.8, voice: 'gruff',
-      colors: q({ ear: 'round', tail: 'stub', size: 0.98, snout: 0.35, legs: 0.62, wide: 1.28, jowls: true }, [['Leonado', '#D9A066', '#F4E3C9'], ['Blanco y canela', '#F7F1E6', '#FFFFFF', { mask: '#C98E58', ears: '#C98E58' }], ['Atigrado', '#8A6448', '#EBDCC7', { stripes: '#5A3E2C' }]]) },
+    { id: 'bulldog', name: 'Bulldog francés', trait: 'Juguetón, mimoso y algo cabezota; ronca al dormir', energy: 0.95, vocal: 0.8, voice: 'gruff',
+      colors: q({ ear: 'bat', tail: 'stub', size: 0.9, snout: 0.2, legs: 0.6, wide: 1.16, jowls: true }, [['Atigrado', '#5A4636', '#F3E8DA', { stripes: '#3A2C22', ears: '#4A3A2E' }], ['Leonado', '#D6A46C', '#F4E6D0', { ears: '#B9844F' }], ['Crema', '#EFDDBE', '#FBF3E4', { ears: '#E2C9A2' }], ['Blanco y negro', '#F7F3EC', '#FFFFFF', { mask: '#2F2A28', ears: '#2F2A28' }]]) },
     { id: 'salchicha', name: 'Salchicha', trait: 'Cuerpo larguísimo, patas cortitas y nariz de detective', energy: 1.15, vocal: 1.7, voice: 'small',
       colors: q({ ear: 'long', tail: 'long', size: 0.84, snout: 1.25, legs: 0.42, long: 1.55 }, [['Rojo', '#B9653A', '#D08A5C'], ['Negro y fuego', '#3E3432', '#C47C45', { ears: '#2E2624' }], ['Chocolate', '#6B4530', '#B9805A']]) },
     { id: 'mestizo', name: 'Mestizo', trait: 'Único en el mundo, como cada mestizo', energy: 1.05,

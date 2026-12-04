@@ -28,16 +28,18 @@ export function App() {
     // La simulación NO depende de este temporizador: solo refresca la pantalla.
     // El estado real se recalcula siempre a partir de la marca temporal guardada.
     const id = setInterval(() => !document.hidden && useGame.getState().tick(), 5000);
-    const onVis = () => (document.hidden ? flushSave() : useGame.getState().tick());
+    const onVis = () => { if (document.hidden) flushSave(); else { useGame.getState().tick(); sfx.unlock(); } };
     const unlock = () => sfx.unlock();
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('pagehide', flushSave);
-    window.addEventListener('pointerdown', unlock);
+    // iOS solo acepta arrancar el audio en ciertos gestos (touchend, click…); pointerdown no vale.
+    const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+    GESTURES.forEach((g) => window.addEventListener(g, unlock, { capture: true, passive: true }));
     return () => {
       clearInterval(id);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', flushSave);
-      window.removeEventListener('pointerdown', unlock);
+      GESTURES.forEach((g) => window.removeEventListener(g, unlock, { capture: true }));
     };
   }, []);
 

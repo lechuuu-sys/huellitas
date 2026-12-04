@@ -95,3 +95,10 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 - Voces por especie: ladrido, maullido, silbido del loro y burbujas del pez. Suenan cuando la mascota te dice algo o piensa en algo.
 - Tono según la edad: cachorro más agudo, infante intermedio, adulto normal. Razas pequeñas (chihuahua, salchicha): siempre el mismo «yip» agudo. Bulldog: voz grave y ronca.
 - Razas nuevas: bulldog, salchicha y pez payaso (con anémona en el acuario).
+
+## v0.14 — Sonido en iPad, paseos por la casa y rasgos adultos
+- Sonido: el audio arranca con gestos que iOS acepta (touchend, click, pointerup, tecla) y no solo con pointerdown; búfer mudo de desbloqueo; `navigator.audioSession = 'playback'` para que suene con el interruptor de silencio; se reanuda al volver a la app. Volumen general subido y compresor en la salida.
+- La mascota va por libre entre salón, habitación y baño (la vista la acompaña) y corre más dentro de casa.
+- Bulldog francés: orejas de murciélago erguidas y abiertas hacia delante, hocico chato, cuatro capas (atigrado, leonado, crema, blanco y negro).
+- Rasgos adultos para perros y gatos: cabeza proporcionalmente menor, hocico y patas más largos, ojos más pequeños, orejas algo mayores, sin coloretes; collar ajustado.
+- Parque: pis y cacas (propias y de otros perros) que desaparecen al tocarlas; los perros ladran cuando quieren, sobre todo al correr y jugar, cada uno con su voz.

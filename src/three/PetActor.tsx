@@ -25,7 +25,7 @@ interface Brain {
   state: 'idle' | 'move' | 'act'; action: AnimAction; timer: number;
   target: THREE.Vector3; from: THREE.Vector3; u: number; dist: number; run: boolean; then: Then | null;
   face: number | null; faceCam: boolean; vel: THREE.Vector3; lastVocal: number; lastApproach: number; kicks: number; mess: string | null; age: number; spd: number; script: (() => void)[]; carry: string | null; groom: boolean;
-  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number;
+  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number; lastRoom: number;
 }
 
 type Fx = 'foam' | 'drops' | 'sparkle' | 'air';
@@ -159,7 +159,7 @@ export function PetActor() {
       pos: start, heading: 0.6, pitch: 0, state: sleeping || back ? 'act' : 'idle', action: sleeping ? 'sleep' : back ? 'scratch' : 'idle', timer: sleeping ? Infinity : back ? 3.5 : 1.2,
       target: start.clone(), from: start.clone(), u: 0, dist: 0, run: false, then: null, face: null, faceCam: false,
       vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0, spd: 0, script: [], carry: null, groom: false,
-      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15,
+      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15, lastRoom: -10,
     };
     if (back) {
       const b0 = brain.current;
@@ -222,7 +222,7 @@ export function PetActor() {
     // Los cachorros corren más y paran menos; al crecer se vuelven más pausados. La raza marca el carácter.
     const energy = breed.energy * mods.speed * (1 - 0.45 * a.weak) * (1 + 0.5 * stageYouth);
     const calm = (mods.idle / breed.energy) * (1 - 0.5 * stageYouth);
-    const runny = Math.min(0.9, (0.18 + 0.55 * stageYouth) * breed.energy);
+    const runny = Math.min(0.92, (0.32 + 0.55 * stageYouth) * breed.energy);
 
     const go = (target: THREE.Vector3, run: boolean, then: Then | null = null) => {
       b.state = 'move'; b.target.copy(target); b.from.copy(b.pos); b.u = 0; b.dist = b.pos.distanceTo(target);
@@ -233,7 +233,8 @@ export function PetActor() {
     };
     const idle = (dur: number) => { b.state = 'idle'; b.action = 'idle'; b.timer = dur; b.face = null; b.faceCam = false; };
     const randomSpot = () => {
-      if (L.mode === 'perch' && L.exits && st.save.room.current !== 'living') { const cur = st.save.room.current; const ks = Object.values(L.targets).filter((t) => t.room === cur); return Math.random() < 0.6 ? v(ks[Math.floor(Math.random() * ks.length)].stand) : new THREE.Vector3(rnd(-2, 2.5), 0, rnd(0, 2.8)); }
+      const cur = useGame.getState().save.room.current;
+      if (L.mode === 'perch' && L.exits && cur !== 'living') { const ks = Object.values(L.targets).filter((t) => t.room === cur); return Math.random() < 0.6 ? v(ks[Math.floor(Math.random() * ks.length)].stand) : new THREE.Vector3(rnd(-2, 2.5), 0, rnd(0, 2.8)); }
       if (L.spots.length && (L.mode === 'perch' || Math.random() < 0.3)) return v(L.spots[Math.floor(Math.random() * L.spots.length)]);
       return new THREE.Vector3(rnd(L.bounds.min[0], L.bounds.max[0]), rnd(L.bounds.min[1], L.bounds.max[1]), rnd(L.bounds.min[2], L.bounds.max[2]));
     };
@@ -392,7 +393,7 @@ export function PetActor() {
         // Arranca poco a poco, gira describiendo una curva, frena al girar y al llegar.
         const want = Math.atan2(dx, dz);
         const diff = Math.abs(((want - b.heading + Math.PI * 3) % TAU) - Math.PI);
-        const top = (b.run ? 2.9 : 1.2) * energy;
+        const top = (b.run ? 3.9 : 1.45) * energy;
         const desired = top * Math.min(1, 0.3 + d * 0.9) * (diff > 1.1 ? 0.2 : diff > 0.45 ? 0.6 : 1);
         b.spd += (desired - b.spd) * (1 - Math.exp(-(desired > b.spd ? 3 : 8) * dt));
         if (d < 0.1) { speed = 0; b.spd = 0; }
@@ -485,6 +486,23 @@ export function PetActor() {
           if (here === 'living') go(stand(n.food < n.water ? L.food : L.water), false, { action: 'sit', dur: 3.5, faceCam: true }); else act('sit', 3);
         } else if ((n.rest < 30 || night) && r < 0.5) {
           if (here === 'bedroom' || !L.exits) go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); else go(v(L.targets.sofa?.stand ?? L.center), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
+        } else if (L.exits && !pet.sleeping && now - b.lastRoom > 20 && r < 0.2) {
+          // Se va por su cuenta a otra estancia (la vista la acompaña) y explora algo de allí.
+          b.lastRoom = now;
+          const others = (['living', 'bedroom', 'bathroom'] as RoomId[]).filter((x) => x !== here);
+          const dest = others[Math.floor(Math.random() * others.length)];
+          const path = roomPath(here, dest);
+          const fast = Math.random() < runny + 0.15;
+          go(v(exitOf(L, here, path[0])), fast);
+          b.script = path.map((room, i) => () => {
+            inRoom(room);
+            if (i < path.length - 1) { go(v(exitOf(L, room, path[i + 1])), fast); return; }
+            const keys = Object.keys(L.targets).filter((k) => { const tg = L.targets[k]; return !tg.effect && !tg.manual && (tg.room ?? 'living') === room && (!tg.only || tg.only.includes(species)); });
+            if (keys.length && Math.random() < 0.7) {
+              const tg = L.targets[keys[Math.floor(Math.random() * keys.length)]];
+              go(v(tg.stand), fast, { action: tg.action ?? 'sniff', dur: (tg.dur ?? 3) * rnd(0.6, 1), face: tg.face });
+            } else go(randomSpot(), fast);
+          });
         } else if (r < 0.34) {
           // paseo por toda la estancia, encadenando dos o tres puntos sin pararse
           go(randomSpot(), Math.random() < runny);

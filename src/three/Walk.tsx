@@ -3,7 +3,7 @@
 // Decorado procedural provisional, como el resto del juego.
 
 import { useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { BREEDS, getBreed, getLook } from '../sim/catalog';
@@ -155,7 +155,9 @@ function Street({ onGround }: { onGround: (e: ThreeEvent<MouseEvent>) => void })
   );
 }
 
-function Park({ onGround, onItem, puddles }: { onGround: (e: ThreeEvent<MouseEvent>) => void; onItem: (id: string) => (e: ThreeEvent<MouseEvent>) => void; puddles: THREE.Vector3[] }) {
+interface ParkMess { id: number; pos: THREE.Vector3; kind: 'pee' | 'poo' }
+
+function Park({ onGround, onItem, messes, onMess }: { onGround: (e: ThreeEvent<MouseEvent>) => void; onItem: (id: string) => (e: ThreeEvent<MouseEvent>) => void; messes: ParkMess[]; onMess: (id: number) => void }) {
   const W = '#B98A5E', WD = '#8C6642';
   const posts = useMemo(() => {
     const out: [number, number][] = [];
@@ -177,7 +179,15 @@ function Park({ onGround, onItem, puddles }: { onGround: (e: ThreeEvent<MouseEve
       {/* árboles */}
       <group onClick={onItem('tree')}><Tree p={[TREE.x, 0, TREE.z]} s={1.1} /></group>
       <Tree p={[44, 0, -5.4]} s={0.9} /><Tree p={[33, 0, 4.6]} s={0.8} /><Tree p={[44.4, 0, 4.2]} s={0.95} />
-      {puddles.map((p, i) => <mesh key={i} position={[p.x, 0.06, p.z]}><cylinderGeometry args={[0.38, 0.4, 0.012, 18]} /><meshStandardMaterial color="#E9D56A" roughness={0.15} transparent opacity={0.8} /></mesh>)}
+      {/* pis y cacas: al tocarlos se recogen y desaparecen */}
+      {messes.map((m) => (
+        <group key={m.id} position={[m.pos.x, 0.06, m.pos.z]} onClick={(e) => { if (e.delta > 8) return; e.stopPropagation(); onMess(m.id); }}>
+          <mesh visible={false}><cylinderGeometry args={[0.6, 0.6, 0.5, 10]} /></mesh>
+          {m.kind === 'pee'
+            ? <mesh><cylinderGeometry args={[0.38, 0.4, 0.012, 18]} /><meshStandardMaterial color="#E9D56A" roughness={0.15} transparent opacity={0.8} /></mesh>
+            : [[0, 0.07, 0.17], [0, 0.17, 0.12], [0, 0.25, 0.07]].map(([x, y, r], i) => <mesh key={i} position={[x, y, 0]} scale={[1, 0.75, 1]} castShadow><sphereGeometry args={[r, 12, 10]} /><Mat c="#7A5232" rough={0.6} /></mesh>)}
+        </group>
+      ))}
       {/* rampa en A */}
       <group onClick={onItem('ramp')} position={[37, 0, -3]}>
         {[-1, 1].map((s) => (
@@ -230,7 +240,7 @@ function Park({ onGround, onItem, puddles }: { onGround: (e: ThreeEvent<MouseEve
 
 // ───────────── Animales del parque ─────────────
 
-interface Npc { id: number; m: Mover; anim: Anim; look: any; scale: number; r: number; lastPee: number }
+interface Npc { id: number; m: Mover; anim: Anim; look: any; scale: number; r: number; lastPee: number; voice: { pitch: number; kind: 'normal' | 'small' | 'gruff' } }
 /** Cuerpo que participa en encuentros y choques: la mascota del jugador (id −1) o un perro del parque. */
 interface Body { id: number; m: Mover; r: number }
 
@@ -286,14 +296,17 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
   const hand = useRef(V(0, 2.4, 2));
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
-  const [puddles, setPuddles] = useState<THREE.Vector3[]>([]);
+  const [messes, setMesses] = useState<ParkMess[]>([]);
+  const messId = useRef(0);
+  const addMess = (pos: THREE.Vector3, kind: ParkMess['kind']) => setMesses((p) => [...p.slice(-10), { id: ++messId.current, pos, kind }]);
+  const pickUp = (id: number) => { setMesses((p) => p.filter((x) => x.id !== id)); sfx.play('clean'); say('✨', 'walk.cleaned'); };
   const [thoughts, setThoughts] = useState<Record<number, string>>({});
   const [fight, setFight] = useState<{ at: THREE.Vector3 } | null>(null);
   const fightRef = useRef<{ a: Body; b: Body; t: number } | null>(null);
   /** Relación entre cada pareja: se conocen UNA sola vez y quedan como amigos o como rivales. */
   const rel = useRef(new Map<string, 'meeting' | 'friend' | 'enemy'>());
   const relKey = (x: number, y: number) => (x < y ? `${x}:${y}` : `${y}:${x}`);
-  const director = useRef({ next: 6, met: false });
+  const director = useRef({ next: 6, met: false, pooed: false });
   const ME = -1;
 
   // Otros perros (solo si la mascota es un perro: a los gatos no se les mezcla con perros).
@@ -304,7 +317,8 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       const breed = pool[(i * 3 + 1) % pool.length];
       const lk = getLook('dog', breed, Math.floor(Math.random() * getBreed('dog', breed).colors.length));
       const sc = (lk as any).size * 1.45;
-      return { id: i, m: newMover(V(32 + i * 3.6, 0, i % 2 ? 2.8 : -2)), anim: newAnim(), look: lk, scale: sc, r: 0.3 * sc, lastPee: -99 };
+      const kind = getBreed('dog', breed).voice ?? 'normal';
+      return { id: i, m: newMover(V(32 + i * 3.6, 0, i % 2 ? 2.8 : -2)), anim: newAnim(), look: lk, scale: sc, r: 0.3 * sc, lastPee: -99, voice: { kind, pitch: kind === 'gruff' ? 0.78 : rnd(0.85, 1.2) } };
     });
   }, [cat, pet.breed]);
 
@@ -355,6 +369,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     A.busy = B.busy = true; A.actT = B.actT = 0;
     B.queue = [{ to: randomPark(), run: true }, { to: randomPark(), run: true }, { to: randomPark(), run: true }];
     A.follow = B; A.queue = [{ to: B.pos.clone(), run: true }];
+    bark(A); setTimeout(() => bark(B), 900);
     setTimeout(() => {
       A.follow = null; A.queue = []; B.queue = [];
       A.busy = B.busy = false;
@@ -368,6 +383,19 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     fightRef.current = { a: A, b: B, t: 9 };
     setFight({ at: A.m.pos.clone().add(B.m.pos).multiplyScalar(0.5) });
     sfx.play('voice', 'dog', { pitch: 0.85, kind: 'gruff' }); setTimeout(() => sfx.play('voice', 'dog', { pitch: 1.15, kind: 'normal' }), 800);
+  };
+  /** Ladra (o maúlla, si es el gato): cada perro del parque con su propia voz. */
+  const bark = (M: Mover) => {
+    if (M === b) { sfx.play('voice', pet.species); return; }
+    const n = npcs.find((x) => x.m === M);
+    if (n) sfx.play('voice', 'dog', n.voice);
+  };
+  /** Se agacha un momento en la hierba y deja una caca (que se puede recoger tocándola). */
+  const pooAt = (M: Mover) => {
+    M.queue = [{ to: randomPark(), then: ['sniff', 1.4], cb: () => {
+      M.act = 'bow'; M.actT = 1.6;
+      M.after = () => { addMess(M.pos.clone().add(V(-Math.sin(M.heading) * 0.45, 0, -Math.cos(M.heading) * 0.45)), 'poo'); M.act = 'happy'; M.actT = 0.8; };
+    } }];
   };
   const split = () => {
     const f = fightRef.current;
@@ -387,7 +415,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     const spot = V(tree.x + 0.95, 0, tree.z + 0.75);
     M.queue = [{ to: spot, run: true, then: ['sniff', 2], cb: () => {
       M.heading = -0.9; M.act = 'pee'; M.actT = 2.4;
-      M.after = () => { setPuddles((p) => [...p.slice(-8), spot.clone().add(V(-0.3, 0, -0.2))]); M.act = 'happy'; M.actT = 1; after?.(); };
+      M.after = () => { addMess(spot.clone().add(V(-0.3, 0, -0.2)), 'pee'); M.act = 'happy'; M.actT = 1; after?.(); };
     } }];
   };
 
@@ -414,6 +442,8 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
   };
   api.current.item = (id) => { if (api.current.phase !== 'park' || b.hidden) return; b.busy = false; b.follow = null; b.queue = routes[id]?.() ?? []; b.actT = 0; b.after = null; sfx.play('play', pet.species); };
   if (__DEBUG__) (window as any).__rel = rel.current;
+  const camera = useThree((x) => x.camera), size = useThree((x) => x.size);
+  if (__DEBUG__) (window as any).__messScreen = () => messes.map((mm) => { const v = mm.pos.clone().setY(0.1).project(camera); return { id: mm.id, kind: mm.kind, x: (v.x + 1) / 2 * size.width, y: (1 - v.y) / 2 * size.height }; });
   if (__DEBUG__) (window as any).__bodies = () => [me, ...npcs].map((x) => [x.m.pos.x, x.m.pos.y, x.m.pos.z, x.r, x.m.hidden]);
   api.current.unleash = () => {
     api.current.setPhase('park');
@@ -442,6 +472,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     if (b.follow && b.queue.length) b.queue[0].to.copy(b.follow.pos).setY(0);
     const r = stepMover(b, dt, speedMult);
     a.action = r.action; a.speed = r.speed;
+    if (phase === 'park' && !b.hidden && Math.random() < dt * (cat ? 0.015 : r.speed > 2 ? 0.3 : r.action === 'happy' || r.action === 'bow' ? 0.45 : 0.03)) bark(b);
     if (phase === 'street' && b.pos.x >= STREET_END - 0.6) api.current.setPhase('gate');
 
     // ── Los perros del parque ──
@@ -451,6 +482,8 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       if (M.follow && M.queue.length) M.queue[0].to.copy(M.follow.pos).setY(0);
       const rr = stepMover(M, dt, 0.85);
       n.anim.action = rr.action; n.anim.speed = rr.speed;
+      // Ladran cuando les apetece, y sobre todo al correr y jugar.
+      if (!M.hidden && Math.random() < dt * (rr.speed > 2 ? 0.35 : M.act === 'happy' || M.act === 'bow' ? 0.5 : 0.03)) bark(M);
       if (M.busy || M.queue.length || M.actT > 0) continue;
       M.idleT -= dt;
       if (M.idleT > 0) continue;
@@ -458,6 +491,8 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       const q = Math.random();
       const now = state.clock.elapsedTime;
       if (q < 0.18 && now - n.lastPee > 25) { n.lastPee = now; peeAt(M, TREES[Math.floor(Math.random() * TREES.length)]); }
+      else if (q < 0.24 && now - n.lastPee > 18) { n.lastPee = now; pooAt(M); }
+      else if (q < 0.34) { M.act = 'happy'; M.actT = 1.2; bark(M); }
       else if (q < 0.6) M.queue = [{ to: randomPark(), run: Math.random() < 0.35 }];
       else { M.act = (['sit', 'sniff', 'scratch', 'bow'] as const)[Math.floor(Math.random() * 4)]; M.actT = rnd(1.8, 3.5); }
     }
@@ -514,6 +549,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
           else if (q < 0.36) { const ks = ['ramp', 'hurdle', 'bridge', 'stumps']; b.queue = routes[ks[Math.floor(Math.random() * ks.length)]](); }
           else if (q < 0.48) b.queue = routes.circles();
           else if (q < 0.6 && anyFree.length) { const o = anyFree[Math.floor(Math.random() * anyFree.length)]; if (Math.random() < 0.5) chase(b, o.m); else chase(o.m, b); }
+          else if (q < 0.65 && !director.current.pooed) { director.current.pooed = true; pooAt(b); }
           else if (q < 0.7) { b.act = 'scratch'; b.actT = 2.2; }
           else if (q < 0.78) { b.act = 'bow'; b.actT = 1.4; }
           else if (q < 0.86) b.queue = routes.bench();
@@ -564,7 +600,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       <directionalLight ref={sun} position={[6, 14, 10]} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.04}
         shadow-camera-left={-22} shadow-camera-right={22} shadow-camera-top={18} shadow-camera-bottom={-18} shadow-camera-far={60} />
       <Street onGround={onGround} />
-      <Park onGround={onGround} onItem={onItem} puddles={puddles} />
+      <Park onGround={onGround} onItem={onItem} messes={messes} onMess={pickUp} />
       {npcs.map((n) => <ParkDog key={n.id} npc={n} thought={thoughts[n.id]} />)}
       {fight && <FightCloud at={fight.at} onSplit={split} />}
       <group ref={g} scale={scale}>

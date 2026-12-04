@@ -74,7 +74,7 @@ export const es: Record<string, string> = {
   'walk.cat': 'A muchos gatos no les gusta salir de casa. Si a {name} no le apetece, no la obligues.',
   'walk.dog': 'Los perros necesitan pasear todos los días para hacer ejercicio y sus necesidades.',
   'walk.split': '¡Separados! Los perros a veces discuten; lo mejor es calmarlos con cariño.',
-  'walk.tree': '¡Mi árbol favorito!', 'walk.friend': '¡Un amigo!', 'walk.grumpy': 'Hmpf… yo estaba mejor en casa',
+  'walk.tree': '¡Mi árbol favorito!', 'walk.cleaned': '¡Recogido! Parque limpio', 'walk.friend': '¡Un amigo!', 'walk.grumpy': 'Hmpf… yo estaba mejor en casa',
   'agenda.title': 'Mi agenda', 'agenda.today': 'Hoy', 'agenda.week': 'Mi semana', 'agenda.badges': 'Logros',
   'agenda.intro': 'Lo que {name} necesita hoy. No hace falta hacerlo todo de golpe: con una visita al día es suficiente.',
   'agenda.left': 'Te quedan {n} tareas', 'agenda.allDone': '¡Has completado la agenda de hoy!', 'agenda.days': 'Días con la agenda completa: {n}',

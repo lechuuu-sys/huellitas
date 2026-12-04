@@ -8,16 +8,45 @@ type Ctx = AudioContext;
 let ctx: Ctx | null = null;
 let master: GainNode | null = null;
 
+let out: AudioNode | null = null; // salida común (efectos + música)
+let meter: AnalyserNode | null = null;
+
 function ensure(): Ctx | null {
   if (ctx) return ctx;
   try {
+    // iPad/iPhone: sin esto, el interruptor de silencio apaga todo el audio web de la página.
+    const nav = navigator as any;
+    if (nav.audioSession) try { nav.audioSession.type = 'playback'; } catch { /* no disponible */ }
     const AC = window.AudioContext ?? (window as any).webkitAudioContext;
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0.5;
-    master.connect(ctx.destination);
+    const c = ctx!;
+    const comp = c.createDynamicsCompressor(); // evita saturar cuando suenan varias cosas a la vez
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    comp.connect(c.destination);
+    out = comp;
+    master = c.createGain();
+    master.gain.value = 1.5;
+    master.connect(out);
+    if (__DEBUG__) {
+      meter = c.createAnalyser(); meter.fftSize = 1024; comp.connect(meter);
+      (window as any).__audio = {
+        state: () => c.state,
+        level: () => { const d = new Float32Array(meter!.fftSize); meter!.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length); },
+        music: () => !!music.timer,
+      };
+    }
   } catch { ctx = null; }
   return ctx;
+}
+
+/** Truco clásico de iOS: reproducir un búfer mudo dentro del propio gesto desbloquea el audio. */
+function primeSilence(c: Ctx) {
+  try {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, 1, 22050);
+    src.connect(c.destination);
+    src.start(0);
+  } catch { /* nada */ }
 }
 
 function tone(c: Ctx, t: number, f0: number, f1: number, dur: number, type: OscillatorType = 'sine', vol = 0.3) {
@@ -114,8 +143,11 @@ export const sfx = {
   /** Llamar desde un gesto del usuario. */
   unlock() {
     const c = ensure();
-    if (c?.state === 'suspended') void c.resume().then(() => music.start());
-    else music.start();
+    if (!c) return;
+    if (c.state !== 'running') { // 'suspended' o, en iOS, 'interrupted' tras una llamada o al volver de segundo plano
+      primeSilence(c);
+      void c.resume().then(() => music.start()).catch(() => { /* se reintenta en el siguiente toque */ });
+    } else music.start();
   },
   /** Voz de la mascota activa (especie, edad y raza). */
   setVoice(v: Voice) { voice = v; },
@@ -165,10 +197,10 @@ export const music = {
   start() {
     const c = ensure();
     if (!c || !this.enabled || this.timer || c.state !== 'running') return;
-    if (!this.bus) { this.bus = c.createGain(); this.bus.connect(c.destination); }
+    if (!this.bus) { this.bus = c.createGain(); this.bus.connect(out!); }
     this.bus.gain.cancelScheduledValues(c.currentTime);
     this.bus.gain.setValueAtTime(0.0001, c.currentTime);
-    this.bus.gain.exponentialRampToValueAtTime(0.22, c.currentTime + 2.5); // entra poco a poco
+    this.bus.gain.exponentialRampToValueAtTime(0.6, c.currentTime + 2.5); // entra poco a poco
     this.next = c.currentTime + 0.1;
     this.timer = setInterval(() => this.schedule(), 150);
   },
