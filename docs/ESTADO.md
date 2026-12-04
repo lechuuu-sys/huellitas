@@ -60,7 +60,9 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Álbum de recuerdos | ✅ | Botón 📷 para fotografiar la escena 3D (encuadre centrado en la mascota, hasta 24 fotos por partida) y botón 📖 con tres pestañas: fotos, momentos importantes y «Mis recuerdos» para generaciones anteriores (vacío hasta que exista el ciclo de vida) |
 | Vida finita de 28 días | 🟡 | Motor y pruebas listos; falta el ajuste en la interfaz |
 | Pareja, cría, despedida, nueva generación, árbol genealógico | ⬜ | |
-| Agenda, resumen semanal y logros | ⬜ | La agenda diaria ya se intuye en las marcas ✓ de los botones |
+| Agenda diaria | ✅ | Botón 📋 con contador de tareas pendientes. Tareas según especie y etapa (paseo para el perro, mimos para los bebés). Cada tarea hecha se celebra con un aviso; la agenda completa, con una tarjeta y confeti |
+| Resumen semanal | ✅ | Cuadrícula de los últimos 7 días por tarea, días visitados, lo que mejor se le da y qué recordar la próxima semana. Sin notas ni comparaciones |
+| Logros | ✅ | 10 insignias con barra de progreso; cada una regala 20 Huellitas. «Mi primera familia» queda bloqueada hasta que exista el ciclo de vida |
 
 ## Fase 5 — Optimización y publicación
 

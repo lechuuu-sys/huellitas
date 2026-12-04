@@ -199,6 +199,43 @@ h2 { font-size: 1.45rem; } h3 { font-size: 1.1rem; margin-top: .6rem; }
 .walk-actions { position: absolute; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; justify-content: center; gap: .8rem; flex-wrap: wrap; pointer-events: none; }
 .walk-actions > * { pointer-events: auto; }
 
+/* ── Agenda y logros ── */
+.badge-btn { position: relative; }
+.badge-btn .count { position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; border-radius: 12px; background: var(--terra); color: #fff; font-style: normal; font-size: .8rem; display: grid; place-items: center; border: 2px solid var(--white); padding: 0 4px; }
+.agenda { width: min(640px, 100%); }
+.tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+.tasks li { display: flex; align-items: center; gap: .7rem; background: var(--cream); border-radius: 16px; padding: .55rem .8rem; border: 3px solid transparent; transition: background .3s; }
+.tasks li.done { background: #EAF2E3; border-color: var(--sage); }
+.task-icon { font-size: 1.6rem; width: 2rem; text-align: center; }
+.task-name { flex: 1; font-size: 1.05rem; }
+.tasks li.done .task-name { color: var(--sage-d); }
+.check { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(74, 59, 50, .2); display: grid; place-items: center; color: #fff; font-size: 1.1rem; }
+.tasks li.done .check { background: var(--sage-d); border-color: var(--sage-d); animation: pop .35s; }
+.note.party { background: #FCEFD2; }
+.week { display: flex; flex-direction: column; gap: .3rem; }
+.week-row { display: grid; grid-template-columns: 2.4rem repeat(7, 1fr); gap: .3rem; align-items: center; }
+.week-row span { height: 34px; border-radius: 10px; background: var(--cream); display: grid; place-items: center; font-size: 1rem; }
+.week-row span:first-child { background: none; font-size: 1.4rem; }
+.week-row.head span { background: none; color: var(--ink-soft); font-size: .9rem; height: 24px; }
+.week-row.head span.v { color: var(--sage-d); font-weight: bold; }
+.week-row span.on { background: var(--sage); color: #fff; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .6rem; }
+.badge-card { background: var(--cream); border-radius: 18px; padding: .8rem; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .25rem; border: 3px solid transparent; }
+.badge-card .badge-icon { font-size: 2.3rem; filter: grayscale(1); opacity: .45; }
+.badge-card.got { background: #FCEFD2; border-color: var(--sun); }
+.badge-card.got .badge-icon { filter: none; opacity: 1; }
+.badge-card small { color: var(--ink-soft); font-size: .78rem; line-height: 1.2; }
+.badge-card em { font-style: normal; color: var(--sage-d); font-weight: bold; }
+.badge-card .bar { width: 100%; margin-top: .2rem; }
+.celebration { position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%); padding: 1rem 1.4rem; display: flex; align-items: center; gap: 1rem; z-index: 25; pointer-events: none; animation: pop .4s; border-color: var(--sun); overflow: hidden; max-width: 90%; }
+.celebration small { display: block; color: var(--terra-d); }
+.celebration strong { display: block; font-size: 1.35rem; }
+.cel-sub { color: var(--ink-soft); }
+.cel-icon { font-size: 3.2rem; animation: bob 1s ease-in-out infinite; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; width: 8px; height: 12px; border-radius: 2px; animation: fall 1.6s ease-in forwards; }
+@keyframes fall { to { transform: translateY(160px) rotate(540deg); opacity: 0; } }
+
 /* ── Mis mascotas ── */
 .slots { flex-direction: column; align-items: center; gap: 1rem; padding: 1rem; overflow-y: auto; }
 .slot-list { width: min(640px, 100%); display: flex; flex-direction: column; gap: .7rem; }

@@ -12,6 +12,8 @@ import { Vet } from './Vet';
 import { Shop } from './Shop';
 import { Groom } from './Groom';
 import { Album } from './Album';
+import { Agenda, Celebration } from './Agenda';
+import { agendaFor, isTaskDone } from '../sim/progress';
 import { FULL_THRESHOLD } from '../sim/config';
 
 const NEED_ICON: Record<NeedKey, string> = { food: '🥣', water: '💧', rest: '😴', fun: '🎾', hygiene: '🫧', health: '❤️' };
@@ -122,6 +124,8 @@ export function Hud() {
   const [shop, setShop] = useState(false);
   const [groom, setGroom] = useState(false);
   const [album, setAlbum] = useState(false);
+  const [agenda, setAgenda] = useState(false);
+  const pending = useGame((s) => agendaFor(s.save).filter((x) => !isTaskDone(x, s.save.rewards.done)).length);
   const [flash, setFlash] = useState(0);
   const takePhoto = useGame((s) => s.takePhoto);
   const roomId = useGame((s) => s.save.room.current);
@@ -155,11 +159,14 @@ export function Hud() {
         </div>
         {pet.species !== 'fish' && (
           <button className="pill room-btn" onClick={() => command('room', { target: other })} aria-label={t('room.go', { room: t(`room.${other}`) })}>
-            <span aria-hidden>🚪</span><strong>{t(`room.${other}`)}</strong>
+            <span aria-hidden>🚪</span><strong>{t(`room.to.${other}`)}</strong>
           </button>
         )}
         <div className="spacer" />
         <div className="pill credits" aria-label={`${credits} ${t('hud.credits')}`}><Paw /><strong>{credits}</strong></div>
+        <button className="round badge-btn" aria-label={t('agenda.title')} onClick={() => { sfx.play('tap'); setAgenda(true); }}>
+          📋{pending > 0 && <i className="count">{pending}</i>}
+        </button>
         <button className="round" aria-label={t('album.photo')} onClick={() => { sfx.unlock(); if (takePhoto()) setFlash(Date.now()); }}>📷</button>
         <button className="round" aria-label={t('album.title')} onClick={() => { sfx.play('tap'); setAlbum(true); }}>📖</button>
         <button className="round" aria-label={t('slots.back')} onClick={() => { sfx.play('tap'); goHome(); }}>🏠</button>
@@ -216,7 +223,7 @@ export function Hud() {
       </nav>
 
       {toast && <div className="toast" key={toast.id}>{toast.icon === '🐾' ? <Paw size={18} /> : <span aria-hidden>{toast.icon}</span>} {t(toast.text)}</div>}
-      <Thought hidden={groom || shop || album || settings || vet} />
+      <Thought hidden={groom || shop || album || settings || vet || agenda} />
       <Hearts />
       {!tutorialDone && <Tutorial />}
       {settings && <Settings onClose={() => setSettings(false)} />}
@@ -224,6 +231,8 @@ export function Hud() {
       {shop && <Shop onClose={() => setShop(false)} />}
       {groom && <Groom onClose={() => setGroom(false)} />}
       {album && <Album onClose={() => setAlbum(false)} />}
+      {agenda && <Agenda onClose={() => setAgenda(false)} />}
+      <Celebration />
       {flash > 0 && <div className="flash" key={flash} aria-hidden />}
       {__DEBUG__ && <DebugPanel />}
     </div>

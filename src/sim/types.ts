@@ -111,6 +111,14 @@ export interface SaveGame {
   consumables: Record<string, number>;
   treats: { day: string; count: number };
   photos: Photo[];
+  /** Totales de por vida de cada cuidado (para los logros). */
+  stats: Record<string, number>;
+  /** Cuidados de días anteriores (últimos 14), para el resumen semanal. */
+  history: { day: string; done: Partial<Record<ActionKind, number>> }[];
+  /** Agenda de hoy: tareas ya celebradas y si se completó entera. */
+  agenda: { day: string; seen: string[]; complete: boolean };
+  /** Días en los que se completó la agenda entera. */
+  agendaDays: number;
 }
 
 export const SAVE_VERSION = 1 as const;

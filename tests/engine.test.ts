@@ -5,6 +5,7 @@ import {
 } from '../src/sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
 import type { SaveGame, Species } from '../src/sim/types';
+import { ACHIEVEMENTS, agendaFor, evaluate, weekSummary } from '../src/sim/progress';
 import { buy, equip, equippedValue, ITEMS, ownedToys, TREATS_PER_DAY, useConsumable } from '../src/sim/shop';
 
 // Reloj simulado: lunes 5 de enero de 2026, 10:00 hora local.
@@ -494,5 +495,68 @@ describe('paseo', () => {
     relievedOutside(s);
     advance(s, at(1));
     expect(s.messes).toHaveLength(0);
+  });
+});
+
+describe('agenda, resumen semanal y logros', () => {
+  it('la agenda se adapta a la especie y a la etapa', () => {
+    const ids = (sp: Species, day = 1) => { const s = newGame(sp); s.activePet!.activeMs = (day - 1) * DAY; return agendaFor(s).map((t) => t.id); };
+    expect(ids('dog')).toEqual(['feed', 'water', 'play', 'clean', 'walk', 'pet', 'sleep']);
+    expect(ids('dog', 20)).not.toContain('pet');
+    expect(ids('cat', 20)).toEqual(['feed', 'water', 'play', 'clean', 'sleep']);
+    expect(ids('fish', 20)).not.toContain('walk');
+  });
+
+  it('celebra cada tarea una vez y la agenda completa cuenta un día', () => {
+    const s = newGame('cat');
+    s.activePet!.activeMs = 20 * DAY;
+    Object.assign(s.activePet!.needs, { food: 10, water: 10, fun: 10, hygiene: 10 });
+    applyAction(s, 'feed', T0);
+    expect(evaluate(s, T0).tasks.map((t) => t.id)).toEqual(['feed']);
+    expect(evaluate(s, T0).tasks).toHaveLength(0);
+    for (const a of ['water', 'play', 'clean', 'sleep'] as const) applyAction(s, a, T0);
+    const p = evaluate(s, T0);
+    expect(p.agendaComplete).toBe(true);
+    expect(s.agendaDays).toBe(1);
+    expect(evaluate(s, T0).agendaComplete).toBe(false);
+  });
+
+  it('los logros se desbloquean una vez y regalan Huellitas', () => {
+    const s = newGame();
+    s.stats.vet = 1;
+    const credits = s.credits;
+    const p = evaluate(s, T0);
+    expect(p.unlocked.map((a) => a.id)).toEqual(['little-vet']);
+    expect(s.credits).toBe(credits + 20);
+    expect(evaluate(s, T0).unlocked).toHaveLength(0);
+    expect(ACHIEVEMENTS.find((a) => a.id === 'first-family')!.value(s)).toBe(0);
+  });
+
+  it('el resumen semanal recoge los días anteriores y sugiere en positivo', () => {
+    const s = newGame('cat');
+    s.activePet!.activeMs = 20 * DAY;
+    for (let d = 0; d < 4; d++) {
+      const t = T0 + d * DAY;
+      Object.assign(s.activePet!.needs, { food: 10, water: 10 });
+      applyAction(s, 'feed', t); applyAction(s, 'water', t);
+      evaluate(s, t);
+    }
+    const w = weekSummary(s, T0 + 3 * DAY);
+    expect(w.visited).toBe(4);
+    expect(w.days.filter((d) => d.tasks.find((x) => x.id === 'feed')!.done)).toHaveLength(4);
+    expect(['feed', 'water']).toContain(w.best);
+    expect(w.remind).toContain('play');
+    expect(s.history.length).toBe(3);
+  });
+
+  it('una partida importada limpia estadísticas e historial', () => {
+    const s: any = newGame();
+    s.stats = { pet: 5.7, malo: 'x', feed: -3 };
+    s.history = [{ day: '2026-01-01', done: { feed: 2, play: 'x' } }, { day: 'mal', done: {} }];
+    s.agendaDays = -4;
+    const c = sanitizeSave(s, T0);
+    expect(c.stats).toEqual({ pet: 5 });
+    expect(c.history).toEqual([{ day: '2026-01-01', done: { feed: 2 } }]);
+    expect(c.agendaDays).toBe(0);
   });
 });

@@ -5,6 +5,8 @@ import { adopt, createNewSave, exportSave, importSave, sanitizeSave, uid, type A
 import type { ActionKind, NeedKey, SaveGame, Settings, Species, Stage } from '../sim/types';
 import { kvGet, kvSet, kvSetSync, requestPersistence } from './persistence';
 import { photo } from '../three/common';
+import { evaluate, type Progress } from '../sim/progress';
+import { ECONOMY } from '../sim/config';
 import { MAX_PHOTOS, type RoomId } from '../sim/types';
 import { sfx } from '../audio/sfx';
 import { buy, equip, getItem, useConsumable, type ShopResult } from '../sim/shop';
@@ -43,6 +45,7 @@ interface GameState {
   /** Último evento para la escena 3D (la mascota reacciona a él). */
   event: SceneEvent | null;
   bubble: Bubble | null;
+  celebration: { id: number; icon: string; title: string; sub: string; kind: 'achievement' | 'agenda' } | null;
   toast: Toast | null;
   petting: boolean;
   recovered: boolean;
@@ -95,8 +98,26 @@ export const useGame = create<GameState>((set, get) => {
   const mutate = (fn: (s: SaveGame) => void) => {
     const s = clone(get().save);
     fn(s);
+    const p = s.activePet ? evaluate(s, now()) : null;
     set({ save: s });
     scheduleSave();
+    if (p) celebrate(p);
+  };
+  /** Celebra lo conseguido: logros (lo más importante), agenda completa o una tarea suelta. */
+  const celebrate = (p: Progress) => {
+    const a = p.unlocked[0];
+    if (a) {
+      const c = { id: evId++, icon: a.icon, title: `ach.${a.id}`, sub: a.id === 'first-pet' ? '' : `+${ECONOMY.achievementReward}`, kind: 'achievement' as const };
+      setTimeout(() => { set({ celebration: c }); sfx.play('grow'); }, 900);
+      setTimeout(() => get().celebration?.id === c.id && set({ celebration: null }), 4800);
+    } else if (p.agendaComplete) {
+      const c = { id: evId++, icon: '📋', title: 'agenda.complete', sub: 'agenda.complete.sub', kind: 'agenda' as const };
+      setTimeout(() => { set({ celebration: c }); sfx.play('grow'); }, 900);
+      setTimeout(() => get().celebration?.id === c.id && set({ celebration: null }), 4200);
+    } else if (p.tasks[0]) {
+      const task = p.tasks[0];
+      setTimeout(() => toast('✅', `agenda.task.${task.id}`), 1400);
+    }
   };
   const emit = (kind: SceneEvent['kind']) => set({ event: { id: evId++, kind } });
   const toast = (icon: string, text: string) => {
@@ -112,6 +133,7 @@ export const useGame = create<GameState>((set, get) => {
     save: createNewSave(now()),
     event: null,
     bubble: null,
+    celebration: null,
     toast: null,
     petting: false,
     recovered: false,

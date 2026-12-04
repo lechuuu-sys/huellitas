@@ -170,9 +170,14 @@ export type ActionResult =
   | { ok: true; reward: number; firstToday: boolean }
   | { ok: false; reason: 'no-pet' | 'full' | 'tired' | 'asleep' };
 
-function rollDay(save: SaveGame, now: number) {
+export function rollDay(save: SaveGame, now: number) {
   const key = dayKey(now);
-  if (save.rewards.day !== key) save.rewards = { day: key, counts: {}, done: {}, total: 0 };
+  if (save.rewards.day === key) return;
+  if (Object.keys(save.rewards.done).length) {
+    save.history.push({ day: save.rewards.day, done: { ...save.rewards.done } });
+    if (save.history.length > 14) save.history.splice(0, save.history.length - 14);
+  }
+  save.rewards = { day: key, counts: {}, done: {}, total: 0 };
 }
 
 /** Concede la recompensa de una actividad respetando el límite por acción y el tope diario. */
@@ -180,6 +185,7 @@ export function grantReward(save: SaveGame, kind: ActionKind, now: number): numb
   rollDay(save, now);
   const r = save.rewards;
   r.done[kind] = (r.done[kind] ?? 0) + 1;
+  save.stats[kind] = (save.stats[kind] ?? 0) + 1;
   const used = r.counts[kind] ?? 0;
   if (used >= ECONOMY.rewardLimit[kind]) return 0;
   const amount = Math.min(ECONOMY.reward[kind], ECONOMY.dailyCap - r.total);
@@ -256,7 +262,7 @@ export function vetCheck(save: SaveGame, now: number): VetResult | null {
   }
   const advice = CARE_NEEDS.filter((k) => pet.needs[k] < 50);
   save.vetLog.push({ at: now, petId: pet.id, kind: treated ? 'treatment' : 'checkup', note: advice.join(',') });
-  if (!save.achievements.includes('little-vet')) save.achievements.push('little-vet');
+  save.stats.vet = (save.stats.vet ?? 0) + 1;
   return { treated, before, after: pet.needs.health, advice };
 }
 

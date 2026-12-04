@@ -32,6 +32,10 @@ export function createNewSave(now: number): SaveGame {
     consumables: {},
     treats: { day: dayKey(now), count: 0 },
     photos: [],
+    stats: {},
+    history: [],
+    agenda: { day: dayKey(now), seen: [], complete: false },
+    agendaDays: 0,
   };
 }
 
@@ -206,6 +210,10 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
           .map((m: any) => ({ id: m.id, type: m.type, at: Math.min(now, num(m.at, now)), pos: Array.isArray(m.pos) && m.pos.length === 3 && m.pos.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? m.pos : null, room: m.room === 'bedroom' ? 'bedroom' : 'living' }))
       : [],
     consumables: raw.consumables && typeof raw.consumables === 'object' ? { ...raw.consumables } : {},
+    stats: {},
+    history: [],
+    agenda: base.agenda,
+    agendaDays: 0,
     treats: { day: str(raw.treats?.day, base.treats.day), count: Math.max(0, Math.floor(num(raw.treats?.count, 0))) },
     // Solo imágenes JPEG incrustadas y de tamaño razonable: nunca enlaces externos.
     photos: (Array.isArray(raw.photos) ? raw.photos : [])
@@ -213,6 +221,15 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
       .slice(-MAX_PHOTOS)
       .map((p: any) => ({ id: str(p.id, uid()), at: Math.min(now, num(p.at, now)), data: p.data, petId: str(p.petId, ''), petName: cleanName(str(p.petName, '')), day: Math.max(1, Math.floor(num(p.day, 1))) })),
   };
+  const st = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
+  for (const [k, v] of Object.entries(st)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) out.stats[k] = Math.floor(v);
+  out.history = (Array.isArray(raw.history) ? raw.history : [])
+    .filter((h: any) => h && typeof h.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.day) && h.done && typeof h.done === 'object')
+    .slice(-14)
+    .map((h: any) => ({ day: h.day, done: Object.fromEntries(Object.entries(h.done).filter(([, v]) => typeof v === 'number' && v > 0)) }));
+  const ag = raw.agenda ?? {};
+  out.agenda = { day: str(ag.day, base.agenda.day), seen: Array.isArray(ag.seen) ? ag.seen.filter((x: unknown) => typeof x === 'string') : [], complete: !!ag.complete };
+  out.agendaDays = Math.max(0, Math.floor(num(raw.agendaDays, 0)));
   sanitizeShop(out);
   return out;
 }

@@ -103,6 +103,8 @@ export const ECONOMY = {
   /** Nº de veces al día que cada acción da recompensa: no se premia repetir sin fin. */
   rewardLimit: { feed: 2, water: 2, play: 3, clean: 1, sleep: 1, pet: 1, tidy: 3, walk: 1 } as Record<ActionKind, number>,
   dailyCap: 50,
+  /** Cada logro conseguido regala estas Huellitas (fuera del tope diario). */
+  achievementReward: 20,
   prices: {
     basicFood: 0,
     water: 0,
