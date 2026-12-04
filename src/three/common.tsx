@@ -29,6 +29,7 @@ export const photo: { take: null | (() => string | null) } = { take: null };
 
 /** Estado visual de la casa que controla la mascota: plato en la boca, armario entreabierto. */
 export const roomFx = { bowlCarried: false, wardrobe: 0 };
+if (__DEBUG__) (window as any).__roomFx = roomFx;
 
 // ───────────── Hora visual ─────────────
 // Cada vez que se abre la app empieza de día en casa (mediodía) y el reloj visual avanza con el

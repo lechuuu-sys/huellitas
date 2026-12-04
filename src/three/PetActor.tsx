@@ -25,7 +25,7 @@ interface Brain {
   state: 'idle' | 'move' | 'act'; action: AnimAction; timer: number;
   target: THREE.Vector3; from: THREE.Vector3; u: number; dist: number; run: boolean; then: Then | null;
   face: number | null; faceCam: boolean; vel: THREE.Vector3; lastVocal: number; lastApproach: number; kicks: number; mess: string | null; age: number; spd: number; script: (() => void)[]; carry: string | null; groom: boolean;
-  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number; lastRoom: number;
+  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number; lastRoom: number; bowlUntil: number;
 }
 
 type Fx = 'foam' | 'drops' | 'sparkle' | 'air';
@@ -159,7 +159,7 @@ export function PetActor() {
       pos: start, heading: 0.6, pitch: 0, state: sleeping || back ? 'act' : 'idle', action: sleeping ? 'sleep' : back ? 'scratch' : 'idle', timer: sleeping ? Infinity : back ? 3.5 : 1.2,
       target: start.clone(), from: start.clone(), u: 0, dist: 0, run: false, then: null, face: null, faceCam: false,
       vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0, spd: 0, script: [], carry: null, groom: false,
-      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15, lastRoom: -10,
+      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15, lastRoom: -10, bowlUntil: 0,
     };
     if (back) {
       const b0 = brain.current;
@@ -263,8 +263,13 @@ export function PetActor() {
 
     // ── 1) Órdenes del jugador ──
     const ev: SceneEvent | null = st.event;
+    /** Suelta el plato que estaba enseñando: vuelve a su sitio en el suelo. */
+    const dropBowl = () => { if (!b.bowl) return; b.bowl = false; roomFx.bowlCarried = false; st.setThought(null); };
+    // Nunca se queda con el plato en la boca: al comer, o si algo interrumpe la escena de pedir comida.
+    if (b.bowl && (b.action === 'eat' || now > b.bowlUntil)) dropBowl();
     if (ev && ev.id !== lastEvent.current) {
       lastEvent.current = ev.id;
+      if (ev.kind !== 'pet') dropBowl(); // cualquier orden (p. ej. darle de comer) le hace soltarlo
       switch (ev.kind) {
         case 'feed': inRoom('living'); b.kicks = 0; b.script = []; go(stand(L.food), true, { action: 'eat', dur: 3.2, face: Math.PI }); break;
         case 'water':
@@ -466,7 +471,7 @@ export function PetActor() {
           b.lastBowl = now;
           go(stand(L.food), false, { action: 'sniff', dur: 0.7, face: Math.PI });
           b.script = [
-            () => { b.bowl = true; roomFx.bowlCarried = true; go(v(L.front), false, { action: 'attention', dur: 5, faceCam: true }); st.setThought('🍖'); sfx.play('voice', species); },
+            () => { b.bowl = true; b.bowlUntil = now + 16; roomFx.bowlCarried = true; go(v(L.front), false, { action: 'attention', dur: 5, faceCam: true }); st.setThought('🍖'); sfx.play('voice', species); },
             () => go(stand(L.food), false, { action: 'sit', dur: 0.4, face: Math.PI }),
             () => { b.bowl = false; roomFx.bowlCarried = false; st.setThought(null); idle(1); },
           ];

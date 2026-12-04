@@ -102,3 +102,6 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 - Bulldog francés: orejas de murciélago erguidas y abiertas hacia delante, hocico chato, cuatro capas (atigrado, leonado, crema, blanco y negro).
 - Rasgos adultos para perros y gatos: cabeza proporcionalmente menor, hocico y patas más largos, ojos más pequeños, orejas algo mayores, sin coloretes; collar ajustado.
 - Parque: pis y cacas (propias y de otros perros) que desaparecen al tocarlas; los perros ladran cuando quieren, sobre todo al correr y jugar, cada uno con su voz.
+
+## v0.14.1
+- Corregido: si le dabas de comer mientras te enseñaba el plato vacío, se quedaba con el plato pegado a la boca. Ahora lo suelta al comer, al recibir cualquier orden o pasados unos segundos.
