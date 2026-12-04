@@ -51,6 +51,9 @@ interface GameState {
   recovered: boolean;
   /** Producto de comida servido en el plato, a la espera de que la mascota se lo coma. */
   served: string | null;
+  /** Comida servida en su cuenco. Se vacía cuando la mascota se la come; al empezar la sesión está vacío. */
+  bowlFull: boolean;
+  emptyBowl(): void;
   clearServed(): void;
   playWith(id: string): void;
   toggleRoom(key: 'lampOn' | 'curtainClosed'): void;
@@ -144,6 +147,8 @@ export const useGame = create<GameState>((set, get) => {
     petting: false,
     recovered: false,
     served: null,
+    bowlFull: false,
+    emptyBowl() { if (get().bowlFull) set({ bowlFull: false }); },
     clearServed() { set({ served: null }); },
 
     playWith(id) {
@@ -356,6 +361,7 @@ export const useGame = create<GameState>((set, get) => {
       let res!: ActionResult;
       mutate((s) => {
         res = applyAction(s, kind, now());
+        if (res.ok && kind === 'feed') set({ bowlFull: true }); // se sirve la comida en el cuenco
         if (res.ok && res.firstToday && kind !== 'pet' && kind !== 'sleep') {
           const pet = s.activePet!;
           const type = `first-${kind}`;

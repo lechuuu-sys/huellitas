@@ -73,6 +73,7 @@ La transición entre generaciones **no está probada porque aún no está implem
 | Baño en el cuarto de baño: la mascota entra en la bañera; jabón, manguera y secador en menos gestos; higiene 30 → 80 | ✅ |
 | Armario: se esconde y se asoma; morder la mesilla; coger el plato con 🍖; rascar la puerta con 🦮 | ✅ |
 | Parque: coches sin tapar a la mascota, árbol y pis, presentación con otro perro, pelea en nube que se separa al tocarla, juegos; al volver higiene 12, comida 29, agua 24 | ✅ |
+| Cuenco: vacío al empezar, lleno al servir, vacío tras comer; con hambre lo enseña vacío. La bajada automática de calidad ya no reinicia la escena | ✅ |
 | Caca y pis: aparecen en las cuatro especies; clic real sobre ellas las retira (pez y perro); persisten tras recargar | ✅ |
 | Varias partidas: crear una segunda mascota, volver al inicio, recargar, abrir la primera y borrar la segunda | ✅ |
 | Recargar la página conserva nombre, créditos, necesidades y sueño | ✅ |

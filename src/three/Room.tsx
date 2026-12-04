@@ -565,7 +565,8 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
   const room = useGame((s) => s.save.room);
   const name = useGame((s) => s.save.activePet!.name);
   const tagColor = useGame((s) => s.save.activePet!.tagColor);
-  const food = useGame((s) => Math.round(s.save.activePet!.needs.food / 20) / 5);
+  // El cuenco de comida solo está lleno cuando se la has servido y aún no se la ha comido.
+  const food = useGame((s) => (s.bowlFull ? 1 : 0));
   const water = useGame((s) => Math.round(s.save.activePet!.needs.water / 20) / 5);
   const bed = useGame((s) => equippedValue(s.save, 'bed'));
   const bowl = useGame((s) => equippedValue(s.save, 'bowl'));

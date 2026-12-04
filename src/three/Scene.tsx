@@ -118,6 +118,20 @@ function World({ species, shadowSize }: { species: Species; shadowSize: number }
   );
 }
 
+/**
+ * Activa o desactiva las sombras sin volver a montar la escena: así, si el dispositivo va justo y
+ * la calidad baja sola, la mascota no pierde lo que estaba haciendo.
+ */
+function ShadowSwitch({ on }: { on: boolean }) {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    if (gl.shadowMap.enabled === on) return;
+    gl.shadowMap.enabled = on;
+    scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.needsUpdate = true; }); });
+  }, [on, gl, scene]);
+  return null;
+}
+
 export function GameScene() {
   const species = useGame((s) => s.save.activePet!.species);
   const petId = useGame((s) => s.save.activePet!.id);
@@ -133,14 +147,15 @@ export function GameScene() {
   const cam = LAYOUT[species].camera;
   return (
     <Canvas
-      key={petId + profile}
-      shadows={profile === 'low' ? false : 'soft'}
+      key={petId}
+      shadows="soft"
       dpr={profile === 'low' ? 1 : profile === 'medium' ? [1, 1.5] : [1, 2]}
       frameloop={hidden ? 'never' : 'always'}
       camera={{ fov: 32, position: cam.pos, near: 0.1, far: 60 }}
       gl={{ antialias: profile !== 'low', alpha: true, powerPreference: 'high-performance' }}
     >
       {quality === 'auto' && <PerformanceMonitor onDecline={() => setAutoLow(true)} flipflops={2} />}
+      <ShadowSwitch on={profile !== 'low'} />
       <Rig species={species} />
       <PhotoBooth />
       <World species={species} shadowSize={profile === 'high' ? 2048 : 1024} />

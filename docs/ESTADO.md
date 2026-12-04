@@ -37,6 +37,7 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 | Pensamientos con emoji | ✅ | Nube sobre la cabeza con la necesidad más baja: hambre, sed, sueño, ganas de jugar, mal olor o malestar |
 | Lenguaje corporal | 🟡 | Cola rapidísima cuando está emocionado; orejas atentas o pegadas hacia atrás y cola baja cuando algo no le gusta o se encuentra mal |
 | Ritmo de sesión | ✅ | Con la app abierta las barras bajan en minutos (comida de 100 a 0 en unos 11 min) para rellenarlas un par de veces por sesión de 15 min; con la app cerrada sigue el ritmo lento de una visita al día. Cada sesión empieza de día y con la mascota despierta |
+| Cuenco de comida | ✅ | Empieza vacío; «Comida» lo llena, la mascota va a comer y queda vacío. Si tiene hambre y el cuenco sigue vacío, lo coge con la boca y te lo enseña pensando 🍖 |
 | Iniciativas de la mascota en casa | ✅ | Coge su plato con la boca y te lo enseña pensando 🍖 cuando tiene hambre; rasca la puerta de la calle pensando 🦮 cuando quiere pasear (perro); muerde el sofá o la mesilla (sobre todo de cachorro); se esconde en el armario y se asoma; se sube a la cama |
 | Adelantar el sueño | ✅ | Botón visible mientras duerme: despierta con el descanso lleno; no acelera el crecimiento |
 | Varias partidas («Mis mascotas») | ✅ | Hasta 8 partidas independientes, una mascota activa en cada una; botón 🏠 para volver al inicio y adoptar desde cero |

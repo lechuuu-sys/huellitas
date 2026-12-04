@@ -427,6 +427,7 @@ export function PetActor() {
       b.timer -= dt;
       if (b.timer <= 0) {
         if (b.action === 'eat' && st.served) st.clearServed(); // se ha terminado lo del plato
+        else if (b.action === 'eat') st.emptyBowl(); // se ha comido todo: el cuenco queda vacío
         if (b.kicks > 1 && b.action === 'happy' && L.mode === 'ground') { b.kicks--; kick(); }
         else { b.kicks = 0; next(rnd(0.6, 2) * calm); }
       }
@@ -444,8 +445,11 @@ export function PetActor() {
           else if (r < 0.12 && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 2.5, face: 0 }); }
           else if (r < 0.25) go(v(L.bed), false, { action: 'sit', dur: rnd(2, 4) }); // se esconde entre las plantas
           else { go(randomSpot(), false); b.then = null; }
-        } else if (L.mode === 'ground' && n.food < 40 && here === 'living' && now - b.lastBowl > 35 && r < 0.6) {
-          // Tiene hambre: coge su plato, te lo enseña y piensa en comida.
+        } else if (st.bowlFull && n.food < 97 && here === 'living' && L.mode === 'ground') {
+          // Hay comida en su cuenco: va a comérsela (y el cuenco queda vacío).
+          go(stand(L.food), false, { action: 'eat', dur: 3.2, face: Math.PI });
+        } else if (L.mode === 'ground' && n.food < 40 && !st.bowlFull && here === 'living' && now - b.lastBowl > 35 && r < 0.6) {
+          // Tiene hambre y su cuenco sigue vacío: lo coge, te lo enseña y piensa en comida.
           b.lastBowl = now;
           go(stand(L.food), false, { action: 'sniff', dur: 0.7, face: Math.PI });
           b.script = [
