@@ -124,3 +124,8 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 
 ## v0.16.1
 - Pantalla de elegir mascota: las voces son las grabadas y de cría. Las grabaciones se descargan al abrir la app y, si aún se están preparando, se espera a ellas en vez de usar la voz sintetizada. Corregido que el primer sonido tras abrir la app quedara bloqueado.
+
+## v0.17 — Calle adorable
+- Coches de juguete: carrocería en cápsula, cabina en cúpula, ruedas gorditas con tapacubos, faros con brillo, mofletes y sonrisa; colores pastel.
+- Acera con macetas de flores, boca de riego, bolardos de colores y farolas redondeadas; flores en los jardines de las casas.
+- De camino al parque el perro se para a oler flores y postes (a veces marca uno, y cuenta como que ya ha hecho sus necesidades fuera). Tocar la acera no le corta el olfateo: termina y sigue. El gato huele menos y nunca marca.

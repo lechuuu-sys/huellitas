@@ -25,7 +25,7 @@ const TREE = V(31, 0, -4);
 const TREES = [TREE, V(44, 0, -5.4), V(33, 0, 4.6), V(44.4, 0, 4.2)];
 const PARK_CENTER = V(36, 0, -0.5);
 
-interface Step { to: THREE.Vector3; run?: boolean; arc?: number; then?: [AnimAction, number]; cb?: () => void; face?: number }
+interface Step { to: THREE.Vector3; run?: boolean; arc?: number; then?: [AnimAction, number]; cb?: () => void; face?: number; sniff?: boolean }
 interface Mover {
   pos: THREE.Vector3; heading: number; spd: number; queue: Step[]; from: THREE.Vector3; act: AnimAction; actT: number; idleT: number;
   after: (() => void) | null; face: number | null;
@@ -100,20 +100,81 @@ function House({ x, c, roof }: { x: number; c: string; roof: string }) {
   );
 }
 
+/** Coche de juguete: carrocería redondeada, cabina en cúpula, ruedas gorditas y faros con brillo. */
 function Car({ x, z, c, flip = false }: { x: number; z: number; c: string; flip?: boolean }) {
   return (
     <group position={[x, 0, z]} rotation={[0, flip ? Math.PI : 0, 0]}>
-      <mesh position={[0, 0.55, 0]} castShadow><boxGeometry args={[3.2, 0.7, 1.55]} /><Mat c={c} rough={0.35} /></mesh>
-      <mesh position={[-0.15, 1.1, 0]} castShadow><boxGeometry args={[1.8, 0.6, 1.4]} /><Mat c={shade(c, 0.1)} rough={0.35} /></mesh>
-      {[0.78, -0.78].map((side) => <mesh key={side} position={[-0.15, 1.1, side * 0.9]}><boxGeometry args={[1.55, 0.45, 0.02]} /><meshStandardMaterial color="#BFE0F0" roughness={0.1} /></mesh>)}
-      <mesh position={[0.76, 1.1, 0]}><boxGeometry args={[0.02, 0.45, 1.25]} /><meshStandardMaterial color="#BFE0F0" roughness={0.1} /></mesh>
-      {[[1.05, 0.78], [-1.05, 0.78], [1.05, -0.78], [-1.05, -0.78]].map(([wx, wz]) => (
-        <mesh key={`${wx}${wz}`} position={[wx, 0.32, wz]} rotation={[Math.PI / 2, 0, 0]} castShadow><cylinderGeometry args={[0.32, 0.32, 0.24, 16]} /><Mat c="#3A3A3E" /></mesh>
+      {/* carrocería: una cápsula tumbada */}
+      <mesh position={[0, 0.62, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 1.7]} castShadow><capsuleGeometry args={[0.45, 2.1, 8, 20]} /><Mat c={c} rough={0.3} /></mesh>
+      {/* cabina: cristal y techo redondos */}
+      <mesh position={[-0.2, 1.0, 0]} scale={[1.25, 0.62, 0.92]} castShadow><sphereGeometry args={[0.72, 24, 16]} /><meshStandardMaterial color="#BFE6FA" roughness={0.08} /></mesh>
+      <mesh position={[-0.25, 1.16, 0]} scale={[1.08, 0.58, 0.86]} castShadow><sphereGeometry args={[0.72, 24, 16]} /><Mat c={shade(c, 0.12)} rough={0.3} /></mesh>
+      {/* ruedas gorditas */}
+      {[[1.0, 0.74], [-1.05, 0.74], [1.0, -0.74], [-1.05, -0.74]].map(([wx, wz]) => (
+        <group key={`${wx}${wz}`} position={[wx, 0.34, wz]}>
+          <mesh castShadow><torusGeometry args={[0.2, 0.14, 12, 24]} /><Mat c="#4A4652" rough={0.7} /></mesh>
+          <mesh scale={[1, 1, 0.45]}><sphereGeometry args={[0.16, 14, 10]} /><Mat c="#F4F1EA" rough={0.3} /></mesh>
+        </group>
       ))}
-      {[0.45, -0.45].map((wz) => <mesh key={wz} position={[1.61, 0.62, wz]}><sphereGeometry args={[0.11, 10, 8]} /><meshStandardMaterial color="#FFF6D5" emissive="#FFF1B8" emissiveIntensity={0.4} /></mesh>)}
+      {/* faros como ojitos, mofletes y una sonrisa en el parachoques */}
+      {[0.42, -0.42].map((wz) => (
+        <group key={wz} position={[1.47, 0.72, wz]}>
+          <mesh scale={[0.5, 1, 1]}><sphereGeometry args={[0.15, 14, 10]} /><meshStandardMaterial color="#FFF8DC" emissive="#FFF1B8" emissiveIntensity={0.35} /></mesh>
+          <mesh position={[0.07, 0.04, 0.03]}><sphereGeometry args={[0.035, 8, 6]} /><meshBasicMaterial color="#FFFFFF" /></mesh>
+        </group>
+      ))}
+      {[0.62, -0.62].map((wz) => <mesh key={wz} position={[1.38, 0.56, wz]} scale={[0.3, 0.6, 1]}><sphereGeometry args={[0.1, 10, 8]} /><meshStandardMaterial color="#FF9FB0" transparent opacity={0.8} /></mesh>)}
+      <mesh position={[1.53, 0.48, 0]} rotation={[0, Math.PI / 2, Math.PI]}><torusGeometry args={[0.16, 0.025, 6, 16, Math.PI]} /><Mat c={shade(c, -0.45)} /></mesh>
     </group>
   );
 }
+
+/** Maceta con flores (el perro se para a olerlas). */
+function Flowers({ x, z, colors }: { x: number; z: number; colors: string[] }) {
+  return (
+    <group position={[x, 0, z]} scale={1.45}>
+      <mesh position={[0, 0.2, 0]} castShadow><cylinderGeometry args={[0.32, 0.24, 0.4, 16]} /><Mat c="#D98E6A" /></mesh>
+      <mesh position={[0, 0.41, 0]}><cylinderGeometry args={[0.3, 0.3, 0.04, 16]} /><Mat c="#7A5A3E" rough={1} /></mesh>
+      {colors.map((c, i) => {
+        const a = (i / colors.length) * Math.PI * 2, r = i === 0 ? 0 : 0.17;
+        const px = Math.cos(a) * r, pz = Math.sin(a) * r, h = 0.62 + (i % 2) * 0.1;
+        return (
+          <group key={i} position={[px, 0, pz]}>
+            <mesh position={[0, (0.42 + h) / 2, 0]}><cylinderGeometry args={[0.015, 0.015, h - 0.42, 5]} /><Mat c="#6FA86A" /></mesh>
+            {Array.from({ length: 5 }, (_, k) => <mesh key={k} position={[Math.cos(k * 1.257) * 0.06, h, Math.sin(k * 1.257) * 0.06]} scale={[1, 0.5, 1]}><sphereGeometry args={[0.05, 8, 6]} /><Mat c={c} /></mesh>)}
+            <mesh position={[0, h + 0.02, 0]}><sphereGeometry args={[0.035, 8, 6]} /><Mat c="#F7D25C" /></mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** Boca de riego rechoncha y bolardos de colores: los postes preferidos para olfatear. */
+function Hydrant({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]} scale={1.3}>
+      <mesh position={[0, 0.3, 0]} castShadow><capsuleGeometry args={[0.17, 0.32, 6, 14]} /><Mat c="#E8574F" rough={0.4} /></mesh>
+      <mesh position={[0, 0.62, 0]} scale={[1, 0.7, 1]}><sphereGeometry args={[0.17, 14, 10]} /><Mat c="#F2C76B" rough={0.4} /></mesh>
+      {[1, -1].map((s) => <mesh key={s} position={[0, 0.36, s * 0.2]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.07, 0.07, 0.08, 10]} /><Mat c="#F2C76B" /></mesh>)}
+    </group>
+  );
+}
+function Bollard({ x, z, c }: { x: number; z: number; c: string }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.35, 0]} castShadow><capsuleGeometry args={[0.12, 0.45, 6, 12]} /><Mat c="#F4F1EA" rough={0.5} /></mesh>
+      <mesh position={[0, 0.5, 0]}><cylinderGeometry args={[0.125, 0.125, 0.1, 14]} /><Mat c={c} /></mesh>
+    </group>
+  );
+}
+
+/** Rincones de la acera que el perro va oliendo de camino al parque. */
+const SNIFFS: { x: number; z: number; post: boolean }[] = [
+  { x: 3.2, z: 1.05, post: false }, { x: 5.6, z: -1.05, post: true }, { x: 7, z: -1.15, post: true },
+  { x: 10.2, z: 1.05, post: false }, { x: 12.6, z: -1.05, post: true }, { x: 15.6, z: 1.05, post: false },
+  { x: 17, z: -1.15, post: true }, { x: 19.4, z: -1.05, post: true }, { x: 22.3, z: 1.05, post: false },
+];
 
 function Block({ x, h, c }: { x: number; h: number; c: string }) {
   return (
@@ -140,14 +201,26 @@ function Street({ onGround }: { onGround: (e: ThreeEvent<MouseEvent>) => void })
       <mesh position={[12.5, 0.02, -6.3]} receiveShadow><boxGeometry args={[27, 0.08, 1.4]} /><Mat c="#E3DCCB" rough={1} /></mesh>
       {houses.map(([c, r], i) => <House key={i} x={2 + i * 5} c={c} roof={r} />)}
       {[['#E8D5C0', 9], ['#C9D9E3', 12], ['#EAD8B8', 7.5], ['#D9C8DE', 10.5], ['#CFE0C8', 8.5], ['#E9C9B8', 11], ['#D5D8DE', 9.5]].map(([c, h], i) => <Block key={i} x={-1 + i * 5.2} h={h as number} c={c as string} />)}
-      <Car x={4} z={-4.3} c="#D4433B" />
-      <Car x={11.5} z={-4.3} c="#5FA8E0" />
-      <Car x={19} z={-4.3} c="#F2C76B" flip />
-      <Car x={8} z={-2.5} c="#7CC36A" flip />
+      <Car x={4} z={-4.3} c="#FF8FA3" />
+      <Car x={11.5} z={-4.3} c="#7FC8F8" />
+      <Car x={19} z={-4.3} c="#FFD166" flip />
+      <Car x={8} z={-2.5} c="#9BE39B" flip />
+      <Car x={15.5} z={-2.5} c="#C3A6FF" />
       {[4.5, 9.5, 14.5, 19.5].map((x) => <Tree key={x} p={[x, 0, -6.4]} s={0.62} />)}
+      {SNIFFS.filter((p) => !p.post).map((p, i) => <Flowers key={i} x={p.x} z={p.z + 0.2} colors={[['#FF8FA3', '#FFD166', '#C3A6FF', '#FFFFFF', '#FF8FA3'], ['#7FC8F8', '#FFB3C7', '#FFD166', '#FF8FA3'], ['#C3A6FF', '#FFFFFF', '#FF9F68', '#FFD166', '#7FC8F8']][i % 3]} />)}
+      <Hydrant x={5.6} z={-1.15} />
+      {[[12.6, '#7FC8F8'], [19.4, '#FF8FA3']].map(([x, c]) => <Bollard key={x as number} x={x as number} z={-1.15} c={c as string} />)}
+      {/* flores en los jardines de las casas */}
+      {[0.6, 5.6, 10.6, 15.6, 20.6].map((x, i) => [0, 0.5, 1, 1.5].map((dx) => (
+        <group key={`${x}${dx}`} position={[x + dx, 0, -6.05]}>
+          <mesh position={[0, 0.14, 0]}><cylinderGeometry args={[0.012, 0.012, 0.28, 4]} /><Mat c="#6FA86A" /></mesh>
+          <mesh position={[0, 0.3, 0]}><sphereGeometry args={[0.075, 8, 6]} /><Mat c={['#FF8FA3', '#FFD166', '#C3A6FF', '#7FC8F8', '#FF9F68'][(i + dx * 2) % 5]} /></mesh>
+        </group>
+      )))}
       {[7, 17].map((x) => (
         <group key={x} position={[x, 0, -1.2]}>
-          <mesh position={[0, 1.6, 0]} castShadow><cylinderGeometry args={[0.05, 0.07, 3.2, 8]} /><Mat c="#4E5257" /></mesh>
+          <mesh position={[0, 1.6, 0]} castShadow><cylinderGeometry args={[0.06, 0.09, 3.2, 12]} /><Mat c="#6E8FAE" /></mesh>
+          <mesh position={[0, 0.12, 0]}><sphereGeometry args={[0.16, 12, 8]} /><Mat c="#6E8FAE" /></mesh>
           <mesh position={[0, 3.25, 0]}><sphereGeometry args={[0.2, 10, 8]} /><meshStandardMaterial color="#FFF3C4" emissive="#F7C873" emissiveIntensity={0.6} /></mesh>
         </group>
       ))}
@@ -297,6 +370,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
   const [messes, setMesses] = useState<ParkMess[]>([]);
+  const sniffed = useRef(new Set<number>());
   const messId = useRef(0);
   const addMess = (pos: THREE.Vector3, kind: ParkMess['kind']) => setMesses((p) => [...p.slice(-10), { id: ++messId.current, pos, kind }]);
   const pickUp = (id: number) => { setMesses((p) => p.filter((x) => x.id !== id)); sfx.play('clean'); say('✨', 'walk.cleaned'); };
@@ -436,7 +510,13 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     if (b.hidden) return; // en plena pelea: primero hay que separarlos
     b.busy = false; b.follow = null;
     if (api.current.phase === 'park') b.queue = [{ to: inPark(p), run: !cat }];
-    else b.queue = [{ to: V(THREE.MathUtils.clamp(p.x, 0.5, Math.min(STREET_END, b.pos.x + 8)), 0, THREE.MathUtils.clamp(p.z, -0.9, 0.9)) }];
+    else {
+      // Por la acera: si está oliendo algo, termina de olerlo y luego sigue hacia donde le has indicado.
+      const target: Step = { to: V(THREE.MathUtils.clamp(p.x, 0.5, Math.min(STREET_END, b.pos.x + 8)), 0, THREE.MathUtils.clamp(p.z, -0.9, 0.9)) };
+      const detour = b.queue[0]?.sniff ? [b.queue[0]] : [];
+      b.queue = [...detour, target];
+      if (b.actT > 0 && (b.act === 'sniff' || b.act === 'pee' || b.act === 'happy')) { sfx.play('tap'); return; }
+    }
     b.actT = 0; b.after = null;
     sfx.play('tap');
   };
@@ -474,6 +554,22 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     a.action = r.action; a.speed = r.speed;
     if (phase === 'park' && !b.hidden && Math.random() < dt * (cat ? 0.015 : r.speed > 2 ? 0.3 : r.action === 'happy' || r.action === 'bow' ? 0.45 : 0.03)) bark(b);
     if (phase === 'street' && b.pos.x >= STREET_END - 0.6) api.current.setPhase('gate');
+    // De camino al parque se para a oler las flores y los postes que le pillan cerca (los perros a veces marcan).
+    if (phase === 'street' && b.queue.length && b.actT <= 0 && !b.busy) {
+      const goal = b.queue[0].to;
+      const spot = SNIFFS.find((p, i) => !sniffed.current.has(i) && p.x > b.pos.x + 0.3 && p.x < b.pos.x + 1.8 && p.x <= goal.x + 0.6 && (!cat || !p.post));
+      if (spot) sniffed.current.add(SNIFFS.indexOf(spot)); // cada rincón se decide una sola vez
+      if (spot && Math.random() < (cat ? 0.4 : 0.75)) {
+        const at = V(spot.x - 0.5, 0, THREE.MathUtils.clamp(spot.z * 0.75, -0.9, 0.9));
+        const face = Math.atan2(spot.x - at.x, spot.z - at.z);
+        const mark = !cat && spot.post && Math.random() < 0.45;
+        b.queue.unshift({ to: at, face, sniff: true, then: ['sniff', rnd(1.2, 1.8)], cb: () => {
+          if (spot.post && !cat) bark(b);
+          if (mark) { b.act = 'pee'; b.actT = 1.8; b.heading = face + Math.PI / 2; api.current.relieved = true; }
+          else if (!spot.post) { b.act = 'happy'; b.actT = 0.6; }
+        } });
+      }
+    }
 
     // ── Los perros del parque ──
     for (const n of npcs) {
