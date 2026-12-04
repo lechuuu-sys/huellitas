@@ -3,6 +3,7 @@
 // El contexto de audio solo se crea tras la primera interacción del usuario.
 
 import type { Species } from '../sim/types';
+import { CLIPS, type ClipId } from './clips';
 
 type Ctx = AudioContext;
 let ctx: Ctx | null = null;
@@ -27,12 +28,15 @@ function ensure(): Ctx | null {
     master = c.createGain();
     master.gain.value = 1.5;
     master.connect(out);
+    loadClips(c);
     if (__DEBUG__) {
       meter = c.createAnalyser(); meter.fftSize = 1024; comp.connect(meter);
       (window as any).__audio = {
         state: () => c.state,
         level: () => { const d = new Float32Array(meter!.fftSize); meter!.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length); },
         music: () => !!music.timer,
+        clips: () => Object.keys(buffers),
+        last: () => lastClip,
       };
     }
   } catch { ctx = null; }
@@ -82,8 +86,70 @@ function noise(c: Ctx, t: number, dur: number, freq: number, vol = 0.2, q = 1) {
 // Sintetizadas: un oscilador con la forma de onda adecuada pasa por filtros que imitan
 // la boca del animal. El tono depende de la edad (cachorro, infante, adulto) y de la raza.
 
-export interface Voice { species: Species; pitch: number; kind: 'normal' | 'small' | 'gruff' }
+export interface Voice { species: Species; pitch: number; kind: 'normal' | 'small' | 'gruff'; stage?: 'baby' | 'child' | 'adult'; breed?: string }
 let voice: Voice = { species: 'dog', pitch: 1, kind: 'normal' };
+
+// ───────────── Grabaciones ─────────────
+const buffers: Partial<Record<ClipId, AudioBuffer>> = {};
+let loading = false;
+let lastClip = '';
+/** Descarga y decodifica las grabaciones una sola vez (tras el primer toque). */
+function loadClips(c: Ctx) {
+  if (loading) return;
+  loading = true;
+  (Object.keys(CLIPS) as ClipId[]).forEach(async (id) => {
+    try {
+      const data = await (await fetch(CLIPS[id].url)).arrayBuffer();
+      buffers[id] = await new Promise<AudioBuffer>((ok, ko) => c.decodeAudioData(data, ok, ko));
+    } catch { /* si falla, se usa la voz sintetizada */ }
+  });
+}
+
+/** Qué grabación corresponde a cada animal, según su edad y su raza. */
+function clipFor(v: Voice): { id: ClipId; rate: number; fixed?: boolean } | null {
+  const st = v.stage ?? 'adult';
+  switch (v.species) {
+    case 'dog':
+      if (v.kind === 'small') return { id: 'dogPuppy', rate: 1.04, fixed: true }; // razas pequeñas: siempre el mismo ladrido
+      if (st === 'baby') return { id: 'dogPuppy', rate: 1.05 };
+      if (st === 'child') return { id: 'dogPuppy', rate: 0.88 };
+      return { id: 'dogAdult', rate: v.kind === 'gruff' ? 0.86 : v.pitch };
+    case 'cat':
+      if (st === 'baby') return { id: 'catKitten', rate: 1.04 };
+      if (st === 'child') return { id: 'catKitten', rate: 0.9 };
+      return { id: 'catAdult', rate: v.pitch };
+    case 'parrot':
+      if (st !== 'adult') return { id: 'birdBaby', rate: st === 'child' ? 0.93 : 1.03 };
+      return v.breed === 'guacamayo' ? { id: 'birdMacaw', rate: 1 } : { id: 'birdSong', rate: 1 };
+    default:
+      return null; // el pez sigue con sus burbujas sintetizadas
+  }
+}
+
+/** Reproduce un tramo de la grabación con un fundido muy corto para que no haga «clic». */
+function playClip(c: Ctx, t: number, v: Voice): boolean {
+  const pick = clipFor(v);
+  if (!pick) return false;
+  const buf = buffers[pick.id];
+  if (!buf) return false;
+  const clip = CLIPS[pick.id];
+  const part = pick.fixed ? clip.parts[0] : clip.parts[Math.floor(Math.random() * clip.parts.length)];
+  let from = part[0], len = part[1] - part[0];
+  if (clip.window && len > clip.window) { from += Math.random() * (len - clip.window); len = clip.window; }
+  len = Math.min(len, buf.duration - from);
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = buf;
+  src.playbackRate.value = pick.rate;
+  const real = len / pick.rate, vol = 0.9 * (clip.gain ?? 1);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.012);
+  g.gain.setValueAtTime(vol, t + Math.max(0.02, real - 0.06));
+  g.gain.linearRampToValueAtTime(0, t + real);
+  src.connect(g).connect(master!);
+  src.start(t, from, len);
+  lastClip = `${pick.id}@${pick.rate}`;
+  return true;
+}
 
 /** Un «guau»: arranque brusco, caída de tono y un golpe de aire. */
 function woof(c: Ctx, t: number, p: number, len: number, rough: number) {
@@ -158,8 +224,9 @@ export const sfx = {
       case 'voice': case 'attention': {
         if (c.currentTime - lastVoice < 0.7) break; // sin repetirse encima
         lastVoice = c.currentTime;
-        const v: Voice = species === voice.species ? { ...voice, ...override } : { species, pitch: 1, kind: 'normal', ...override };
-        VOICE[species](c, t, v);
+        // Con `override` es otro animal (p. ej. un perro del parque): adulto y con su propia voz.
+        const v: Voice = !override && species === voice.species ? voice : { species, pitch: 1, kind: 'normal', stage: 'adult', ...override };
+        if (!playClip(c, t, v)) VOICE[species](c, t, v); // sin grabación cargada: voz sintetizada
         break;
       }
       case 'feed': for (let i = 0; i < 4; i++) noise(c, t + 0.5 + i * 0.28, 0.09, 1400, 0.25, 2); break;

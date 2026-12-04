@@ -113,3 +113,11 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 - Contento (jugar, agua nueva, tras limpiar o con las necesidades altas): nada muy rápido en todas direcciones.
 - Si le falta algo, se acerca al cristal mirándote y lo golpea con el morro (tres toques con sonido) mientras piensa lo que necesita (🦐, 💧, 🧽, 🎈, 💤, 🩺).
 - Rediseño tierno de todos los peces: cuerpo rechoncho, ojos enormes, mofletes y boquita que se mueve. Pez payaso con franjas blancas bordeadas de negro que abrazan el cuerpo, aletas con borde negro y dorsal en dos lóbulos.
+
+## v0.16 — Voces grabadas
+- Grabaciones aportadas por el usuario (ElevenLabs) en `src/assets/sounds/`, normalizadas a mono −16 LUFS. `src/audio/clips.ts` marca los tramos de cada vocalización; cada vez suena uno distinto.
+- Perro: cachorro e infante → grabación de cachorro (infante algo más grave); adulto → perro adulto; razas pequeñas → siempre el mismo ladrido de cachorro; bulldog francés → adulto más grave. Perros del parque: adulto con su propio tono.
+- Gato: cachorro/infante → gatito; adulto → gato adulto.
+- Ave: cría/infante → pollito; guacamayo adulto → guacamaya; resto de aves adultas → pájaro cantor.
+- Pez: burbujas sintetizadas. Si una grabación no carga, se usa la voz sintetizada.
+- Los audios entran en la caché sin conexión de la PWA.

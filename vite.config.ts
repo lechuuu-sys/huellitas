@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
             VitePWA({
               registerType: 'autoUpdate',
               includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-              workbox: { globPatterns: ['**/*.{js,css,html,svg,png,glb,woff2}'] },
+              workbox: { globPatterns: ['**/*.{js,css,html,svg,png,glb,woff2,mp3}'] },
               manifest: {
                 name: 'Huellitas',
                 short_name: 'Huellitas',

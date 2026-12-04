@@ -52,7 +52,7 @@ export function App() {
     const [species, breedId, stage] = voiceKey.split('|') as [any, string, string];
     const kind = getBreed(species, breedId).voice ?? 'normal';
     const age = stage === 'baby' ? 1.45 : stage === 'child' ? 1.2 : 1;
-    sfx.setVoice({ species, kind, pitch: age * (kind === 'gruff' ? 0.78 : 1) });
+    sfx.setVoice({ species, kind, breed: breedId, stage: stage as any, pitch: age * (kind === 'gruff' ? 0.78 : 1) });
   }, [voiceKey]);
 
   if (!ready) return <div className="screen loading"><Logo /><p>{t('app.loading')}</p></div>;
