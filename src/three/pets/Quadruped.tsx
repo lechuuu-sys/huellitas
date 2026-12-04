@@ -118,6 +118,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     const swing = moving ? Math.min(0.8, 0.4 + a.speed * 0.2) : 0;
 
     let bodyY = 0, bodyRx = 0, rootRx = 0, headRx = 0, headRy = Math.sin(t * 0.45) * 0.14 * k, headRz = Math.sin(t * 0.3) * 0.05, hY = 0;
+    let special: null | 'scratch' | 'lick' | 'bow' | 'paw' = null;
     let rearFold = 0, splay = 0, peek = 0, wag = cat ? 0.25 : 0.5, wagSpeed = cat ? 1.6 : 5, jump = 0, shake = 0;
     let eyeOpen = blink(t, look.size);
     let ears = 0, tuck = 0, lift = 0; // lenguaje corporal: orejas (+1 atentas, −1 hacia atrás), cola entre las patas, pata levantada
@@ -133,6 +134,16 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     if (act === 'peek') { peek = 1; rootRx = -0.8; headRx = 0.5; headRy = Math.sin(t * 0.9) * 0.45; wag = 0.9; wagSpeed = cat ? 3 : 10; }
     if (act === 'no') { headRy = Math.sin(t * 10) * 0.55; headRz = 0; headRx = 0.08; eyeOpen = Math.min(eyeOpen, 0.45); wag = 0; ears = -1; tuck = 1; } // dice que no: orejas atrás y cola baja
     if (act === 'pee') { lift = 1; headRx = -0.1; wag = 0.2; }
+    // Rascarse la oreja con la pata trasera, con cara de gusto.
+    if (act === 'scratch') { special = 'scratch'; rearFold = 1; bodyRx = -0.35; headRz = 0.45; headRy = -0.35; headRx = 0.1; eyeOpen = Math.min(eyeOpen, 0.25); wag = 0.2; ears = 0.2; }
+    // Lamerse la pata (muy de gato).
+    if (act === 'lick') { special = 'lick'; rearFold = 1; bodyRx = -0.45; headRx = 0.62 + Math.sin(t * 9) * 0.08; headRy = 0.3; hY = -0.06; eyeOpen = Math.min(eyeOpen, 0.3); wag = cat ? 0.3 : 0.4; }
+    // Estirarse / reverencia de juego: patas delanteras estiradas y el culete arriba.
+    if (act === 'bow') { special = 'bow'; bodyRx = 0.38; bodyY = -0.06; headRx = -0.25; hY = -0.12; wag = 1; wagSpeed = cat ? 3 : 18; ears = 1; }
+    // Rascar la puerta: de pie sobre las patas traseras y las delanteras arañando.
+    if (act === 'paw') { special = 'paw'; peek = 1; rootRx = -0.85; headRx = 0.35; headRy = Math.sin(t * 1.3) * 0.25; wag = 1; wagSpeed = 16; ears = 0.8; }
+    // Morder un mueble: cabeza abajo sacudiendo de lado a lado.
+    if (act === 'chew') { headRx = 0.6; hY = -0.12; headRy = Math.sin(t * 14) * 0.35; headRz = Math.sin(t * 7) * 0.12; wag = 0.9; wagSpeed = 12; ears = -0.3; bodyRx = 0.08; }
     if (act === 'wash') ears = -0.6;
     if (act === 'peek' || act === 'sniff') ears = Math.max(ears, 0.6);
     if (a.grumpy) { ears = -1; tuck = 0.6; eyeOpen = Math.min(eyeOpen, 0.55); wag = cat ? 0.35 : 0.05; wagSpeed = cat ? 7 : 3; headRx += 0.12; }
@@ -166,11 +177,15 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
       const diag = i === 0 || i === 3 ? 0 : PI;
       let rx = Math.sin(ph + diag) * swing;
       if (splay) rx = front ? -1.35 : 1.35;
+      else if (special === 'paw') rx = front ? -1.0 + Math.sin(t * 13 + i * PI) * 0.45 : 0.8;
       else if (peek) rx = front ? -0.9 + Math.sin(t * (cat ? 9 : 2.5) + i * PI) * (cat ? 0.35 : 0.12) : 0.8;
+      else if (special === 'scratch') rx = i === 3 ? -2.0 + Math.sin(t * 26) * 0.4 : !front ? -1.25 : 0.32;
+      else if (special === 'lick') rx = i === 0 ? -1.55 + Math.sin(t * 9) * 0.1 : !front ? -1.25 : 0.32;
+      else if (special === 'bow') rx = front ? -1.25 : 0.15;
       else if (rearFold && !front) rx = -1.25;
       else if (rearFold && front) rx = 0.32;
       leg.current.rotation.x = damp(leg.current.rotation.x, rx, moving ? 25 : 9, dt);
-      leg.current.rotation.z = damp(leg.current.rotation.z, lift && i === 3 ? -1.0 : 0, 9, dt); // levanta la pata
+      leg.current.rotation.z = damp(leg.current.rotation.z, lift && i === 3 ? -1.0 : special === 'scratch' && i === 3 ? -0.5 : 0, 9, dt); // levanta la pata
     });
   });
 

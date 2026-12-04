@@ -57,6 +57,21 @@ export const SIM = {
   graceMs: 2 * HOUR,
 };
 
+// ───────────── Ritmo con la app abierta ─────────────
+// Sesiones de unos 15 minutos: con la app abierta las necesidades bajan deprisa para poder
+// rellenarlas un par de veces por sesión. Con la app cerrada se usa el ritmo lento de arriba,
+// así que una visita al día sigue bastando.
+export const ACTIVE = {
+  /** Un salto entre guardados menor que esto significa que la app ha seguido abierta. */
+  gapMs: 90_000,
+  /** Puntos por hora (perro de referencia; otras especies en proporción a su tabla). */
+  perHour: { food: 600, water: 650, fun: 550, rest: 200, hygiene: 180 } as Record<CareNeed, number>,
+  /** Dormida en plena sesión recupera el descanso en unos 15 minutos. */
+  napRestPerHour: 400,
+  /** Caca y pis también llegan durante la sesión (el perro, cada pocos minutos). */
+  wasteMult: 25,
+};
+
 // ───────────── Caca y pis ─────────────
 export const WASTE = {
   /** Horas despierta, de media, entre una y otra. */

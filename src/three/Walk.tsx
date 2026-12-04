@@ -4,13 +4,14 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { BREEDS, getBreed, getLook } from '../sim/catalog';
 import { growthScale, youthOf } from '../sim/engine';
 import { useGame } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
 import { t } from '../i18n';
-import { damp, Mat, newAnim, shade, type AnimAction } from './common';
+import { Mat, newAnim, shade, type Anim, type AnimAction } from './common';
 import { daylight, FitFov } from './Scene';
 import { PetModel } from './pets/PetModel';
 
@@ -20,14 +21,26 @@ const TAU = Math.PI * 2;
 const STREET_END = 25.5;
 const PARK = { x0: 27, x1: 45, z0: -6, z1: 5 };
 const TREE = V(31, 0, -4);
+/** Árboles del parque a los que los perros van a oler y hacer pis. */
+const TREES = [TREE, V(44, 0, -5.4), V(33, 0, 4.6), V(44.4, 0, 4.2)];
+const PARK_CENTER = V(36, 0, -0.5);
 
-interface Step { to: THREE.Vector3; run?: boolean; arc?: number; then?: [AnimAction, number]; cb?: () => void }
-interface Mover { pos: THREE.Vector3; heading: number; spd: number; queue: Step[]; from: THREE.Vector3; act: AnimAction; actT: number; idleT: number; after: (() => void) | null }
-const newMover = (p: THREE.Vector3): Mover => ({ pos: p.clone(), heading: Math.PI / 2, spd: 0, queue: [], from: p.clone(), act: 'idle', actT: 0, idleT: 1.5, after: null });
+interface Step { to: THREE.Vector3; run?: boolean; arc?: number; then?: [AnimAction, number]; cb?: () => void; face?: number }
+interface Mover {
+  pos: THREE.Vector3; heading: number; spd: number; queue: Step[]; from: THREE.Vector3; act: AnimAction; actT: number; idleT: number;
+  after: (() => void) | null; face: number | null;
+  /** Ocupado en una escena social (presentarse, perseguirse, pelearse): no decide por su cuenta. */
+  busy: boolean;
+  /** Persigue a otro: su destino se actualiza cada fotograma. */
+  follow: Mover | null;
+  hidden: boolean;
+}
+const newMover = (p: THREE.Vector3): Mover => ({ pos: p.clone(), heading: Math.PI / 2, spd: 0, queue: [], from: p.clone(), act: 'idle', actT: 0, idleT: 1.5, after: null, face: null, busy: false, follow: null, hidden: false });
 
 /** Avanza un cuerpo por su cola de pasos: acelera, gira en curva, sube rampas y salta obstáculos. Devuelve la acción visible. */
 function stepMover(m: Mover, dt: number, speedMult: number): { action: AnimAction; speed: number } {
   if (m.actT > 0) {
+    if (m.face !== null) { const dh = ((m.face - m.heading + Math.PI * 3) % TAU) - Math.PI; m.heading += dh * (1 - Math.exp(-8 * dt)); }
     m.actT -= dt;
     if (m.actT <= 0) { const f = m.after; m.after = null; f?.(); }
     return { action: m.act, speed: 0 };
@@ -38,11 +51,12 @@ function stepMover(m: Mover, dt: number, speedMult: number): { action: AnimActio
   const total = Math.max(0.001, Math.hypot(s.to.x - m.from.x, s.to.z - m.from.z));
   const want = Math.atan2(dx, dz);
   const diff = Math.abs(((want - m.heading + Math.PI * 3) % TAU) - Math.PI);
-  const desired = (s.run ? 3.3 : 1.35) * speedMult * Math.min(1, 0.35 + d * 0.9) * (diff > 1.1 ? 0.25 : diff > 0.45 ? 0.65 : 1);
+  const desired = (s.run ? 3.3 : 1.35) * speedMult * (m.follow ? 0.92 : 1) * Math.min(1, 0.35 + d * 0.9) * (diff > 1.1 ? 0.25 : diff > 0.45 ? 0.65 : 1);
   m.spd += (desired - m.spd) * (1 - Math.exp(-(desired > m.spd ? 3.5 : 8) * dt));
   if (d < 0.12) {
     m.pos.copy(s.to); m.spd *= 0.5;
     m.queue.shift(); m.from.copy(m.pos);
+    m.face = s.face ?? null;
     if (s.then) { m.act = s.then[0]; m.actT = s.then[1]; m.after = s.cb ?? null; } else s.cb?.();
     return { action: 'walk', speed: 0.1 };
   }
@@ -71,7 +85,7 @@ function Tree({ p, s = 1 }: { p: [number, number, number]; s?: number }) {
 
 function House({ x, c, roof }: { x: number; c: string; roof: string }) {
   return (
-    <group position={[x, 0, -5.6]}>
+    <group position={[x, 0, -8.2]}>
       <mesh position={[0, 1.5, 0]} castShadow receiveShadow><boxGeometry args={[3.6, 3, 3]} /><Mat c={c} rough={1} /></mesh>
       <mesh position={[0, 3.75, 0]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[3.0, 1.6, 4]} /><Mat c={roof} rough={1} /></mesh>
       <mesh position={[-0.9, 0.95, 1.51]}><boxGeometry args={[0.8, 1.9, 0.06]} /><Mat c="#8C6642" /></mesh>
@@ -86,19 +100,53 @@ function House({ x, c, roof }: { x: number; c: string; roof: string }) {
   );
 }
 
+function Car({ x, z, c, flip = false }: { x: number; z: number; c: string; flip?: boolean }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, flip ? Math.PI : 0, 0]}>
+      <mesh position={[0, 0.55, 0]} castShadow><boxGeometry args={[3.2, 0.7, 1.55]} /><Mat c={c} rough={0.35} /></mesh>
+      <mesh position={[-0.15, 1.1, 0]} castShadow><boxGeometry args={[1.8, 0.6, 1.4]} /><Mat c={shade(c, 0.1)} rough={0.35} /></mesh>
+      {[0.78, -0.78].map((side) => <mesh key={side} position={[-0.15, 1.1, side * 0.9]}><boxGeometry args={[1.55, 0.45, 0.02]} /><meshStandardMaterial color="#BFE0F0" roughness={0.1} /></mesh>)}
+      <mesh position={[0.76, 1.1, 0]}><boxGeometry args={[0.02, 0.45, 1.25]} /><meshStandardMaterial color="#BFE0F0" roughness={0.1} /></mesh>
+      {[[1.05, 0.78], [-1.05, 0.78], [1.05, -0.78], [-1.05, -0.78]].map(([wx, wz]) => (
+        <mesh key={`${wx}${wz}`} position={[wx, 0.32, wz]} rotation={[Math.PI / 2, 0, 0]} castShadow><cylinderGeometry args={[0.32, 0.32, 0.24, 16]} /><Mat c="#3A3A3E" /></mesh>
+      ))}
+      {[0.45, -0.45].map((wz) => <mesh key={wz} position={[1.61, 0.62, wz]}><sphereGeometry args={[0.11, 10, 8]} /><meshStandardMaterial color="#FFF6D5" emissive="#FFF1B8" emissiveIntensity={0.4} /></mesh>)}
+    </group>
+  );
+}
+
+function Block({ x, h, c }: { x: number; h: number; c: string }) {
+  return (
+    <group position={[x, 0, -15]}>
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow><boxGeometry args={[4.2, h, 4]} /><Mat c={c} rough={1} /></mesh>
+      {Array.from({ length: Math.floor(h / 1.6) }, (_, r) => [-1.2, 0, 1.2].map((wx) => (
+        <mesh key={`${r}${wx}`} position={[wx, 1.2 + r * 1.6, 2.01]}><planeGeometry args={[0.7, 0.8]} /><meshBasicMaterial color="#CFE6F2" /></mesh>
+      )))}
+      <mesh position={[0, h + 0.1, 0]}><boxGeometry args={[4.4, 0.2, 4.2]} /><Mat c={shade(c, -0.15)} /></mesh>
+    </group>
+  );
+}
+
 function Street({ onGround }: { onGround: (e: ThreeEvent<MouseEvent>) => void }) {
   const houses = [['#F3D9C4', '#C8704D'], ['#D5E8F3', '#6E8FAE'], ['#F5ECC3', '#B9896A'], ['#DCEBD3', '#7FA36C'], ['#F1D5D8', '#B96A6A']];
   return (
     <group>
-      <mesh position={[23, -0.06, 0]} receiveShadow><boxGeometry args={[60, 0.1, 30]} /><Mat c="#9CC47E" rough={1} /></mesh>
+      <mesh position={[23, -0.06, -3]} receiveShadow><boxGeometry args={[80, 0.1, 40]} /><Mat c="#9CC47E" rough={1} /></mesh>
       <mesh position={[12.5, 0.02, 0]} receiveShadow onClick={onGround}><boxGeometry args={[27, 0.08, 2.6]} /><Mat c="#E3DCCB" rough={1} /></mesh>
       {Array.from({ length: 18 }, (_, i) => <mesh key={i} position={[i * 1.5 - 0.5, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.04, 2.6]} /><meshBasicMaterial color="#C9C0AB" /></mesh>)}
-      <mesh position={[12.5, 0.0, 3.6]} receiveShadow><boxGeometry args={[27, 0.06, 4.2]} /><Mat c="#8D9199" rough={1} /></mesh>
-      {Array.from({ length: 9 }, (_, i) => <mesh key={i} position={[i * 3 + 0.5, 0.04, 3.6]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.4, 0.14]} /><meshBasicMaterial color="#F4F1E6" /></mesh>)}
+      <mesh position={[12.5, 0.0, -3.4]} receiveShadow><boxGeometry args={[27, 0.06, 3.8]} /><Mat c="#8D9199" rough={1} /></mesh>
+      <mesh position={[12.5, 0.05, -1.45]}><boxGeometry args={[27, 0.1, 0.1]} /><Mat c="#C9C0AB" /></mesh>
+      {Array.from({ length: 9 }, (_, i) => <mesh key={i} position={[i * 3 + 0.5, 0.04, -3.4]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.4, 0.14]} /><meshBasicMaterial color="#F4F1E6" /></mesh>)}
+      <mesh position={[12.5, 0.02, -6.3]} receiveShadow><boxGeometry args={[27, 0.08, 1.4]} /><Mat c="#E3DCCB" rough={1} /></mesh>
       {houses.map(([c, r], i) => <House key={i} x={2 + i * 5} c={c} roof={r} />)}
-      {[4.5, 9.5, 14.5, 19.5].map((x) => <Tree key={x} p={[x, 0, -2.4]} s={0.62} />)}
+      {[['#E8D5C0', 9], ['#C9D9E3', 12], ['#EAD8B8', 7.5], ['#D9C8DE', 10.5], ['#CFE0C8', 8.5], ['#E9C9B8', 11], ['#D5D8DE', 9.5]].map(([c, h], i) => <Block key={i} x={-1 + i * 5.2} h={h as number} c={c as string} />)}
+      <Car x={4} z={-4.3} c="#D4433B" />
+      <Car x={11.5} z={-4.3} c="#5FA8E0" />
+      <Car x={19} z={-4.3} c="#F2C76B" flip />
+      <Car x={8} z={-2.5} c="#7CC36A" flip />
+      {[4.5, 9.5, 14.5, 19.5].map((x) => <Tree key={x} p={[x, 0, -6.4]} s={0.62} />)}
       {[7, 17].map((x) => (
-        <group key={x} position={[x, 0, 1.55]}>
+        <group key={x} position={[x, 0, -1.2]}>
           <mesh position={[0, 1.6, 0]} castShadow><cylinderGeometry args={[0.05, 0.07, 3.2, 8]} /><Mat c="#4E5257" /></mesh>
           <mesh position={[0, 3.25, 0]}><sphereGeometry args={[0.2, 10, 8]} /><meshStandardMaterial color="#FFF3C4" emissive="#F7C873" emissiveIntensity={0.6} /></mesh>
         </group>
@@ -107,7 +155,7 @@ function Street({ onGround }: { onGround: (e: ThreeEvent<MouseEvent>) => void })
   );
 }
 
-function Park({ onGround, onItem, peed }: { onGround: (e: ThreeEvent<MouseEvent>) => void; onItem: (id: string) => (e: ThreeEvent<MouseEvent>) => void; peed: boolean }) {
+function Park({ onGround, onItem, puddles }: { onGround: (e: ThreeEvent<MouseEvent>) => void; onItem: (id: string) => (e: ThreeEvent<MouseEvent>) => void; puddles: THREE.Vector3[] }) {
   const W = '#B98A5E', WD = '#8C6642';
   const posts = useMemo(() => {
     const out: [number, number][] = [];
@@ -129,7 +177,7 @@ function Park({ onGround, onItem, peed }: { onGround: (e: ThreeEvent<MouseEvent>
       {/* árboles */}
       <group onClick={onItem('tree')}><Tree p={[TREE.x, 0, TREE.z]} s={1.1} /></group>
       <Tree p={[44, 0, -5.4]} s={0.9} /><Tree p={[33, 0, 4.6]} s={0.8} /><Tree p={[44.4, 0, 4.2]} s={0.95} />
-      {peed && <mesh position={[TREE.x + 0.75, 0.06, TREE.z + 0.55]}><cylinderGeometry args={[0.4, 0.42, 0.012, 18]} /><meshStandardMaterial color="#E9D56A" roughness={0.15} transparent opacity={0.8} /></mesh>}
+      {puddles.map((p, i) => <mesh key={i} position={[p.x, 0.06, p.z]}><cylinderGeometry args={[0.38, 0.4, 0.012, 18]} /><meshStandardMaterial color="#E9D56A" roughness={0.15} transparent opacity={0.8} /></mesh>)}
       {/* rampa en A */}
       <group onClick={onItem('ramp')} position={[37, 0, -3]}>
         {[-1, 1].map((s) => (
@@ -180,29 +228,44 @@ function Park({ onGround, onItem, peed }: { onGround: (e: ThreeEvent<MouseEvent>
   );
 }
 
-/** Otros perros del parque: pasean, se sientan y mueven la cola. */
-function ParkDog({ breed, start, register }: { breed: string; start: THREE.Vector3; register: (m: Mover) => void }) {
+// ───────────── Animales del parque ─────────────
+
+interface Npc { id: number; m: Mover; anim: Anim; look: any; scale: number; friends: Set<number>; lastPee: number }
+
+/** Perro del parque: solo dibuja; el director de escena decide qué hace. */
+function ParkDog({ npc, thought }: { npc: Npc; thought?: string }) {
   const g = useRef<THREE.Group>(null!);
-  const anim = useRef(newAnim());
-  const m = useRef(newMover(start));
-  const look = useMemo(() => getLook('dog', breed, Math.floor(Math.random() * getBreed('dog', breed).colors.length)), [breed]);
-  useMemo(() => register(m.current), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.1);
-    const b = m.current;
-    const r = stepMover(b, dt, 0.8);
-    if (!b.queue.length && b.actT <= 0) {
-      b.idleT -= dt;
-      if (b.idleT <= 0) {
-        b.idleT = rnd(1.5, 5);
-        if (Math.random() < 0.6) b.queue.push({ to: V(rnd(PARK.x0 + 1, PARK.x1 - 1), 0, rnd(PARK.z0 + 0.5, PARK.z1 - 0.5)), run: Math.random() < 0.3 });
-        else { b.act = Math.random() < 0.5 ? 'sit' : 'sniff'; b.actT = rnd(2, 4); }
-      }
-    }
-    anim.current.action = r.action; anim.current.speed = r.speed;
-    g.current.position.copy(b.pos); g.current.rotation.y = b.heading;
+  useFrame(() => { g.current.position.copy(npc.m.pos); g.current.rotation.y = npc.m.heading; g.current.visible = !npc.m.hidden; });
+  return (
+    <group ref={g} scale={npc.scale}>
+      <PetModel species="dog" look={npc.look} anim={{ current: npc.anim }} youth={0} />
+      {thought && <Html position={[0, 1.35, 0]} center zIndexRange={[5, 0]}><div className="thought-3d">{thought}</div></Html>}
+    </group>
+  );
+}
+
+/** Nube de pelea, al estilo de los dibujos animados. Tocarla separa a los perros. */
+function FightCloud({ at, onSplit }: { at: THREE.Vector3; onSplit: () => void }) {
+  const g = useRef<THREE.Group>(null!);
+  const puffs = useMemo(() => Array.from({ length: 11 }, (_, i) => ({ a: (i / 11) * TAU, r: rnd(0.35, 0.75), y: rnd(0.2, 1.1), s: rnd(0.35, 0.6), o: Math.random() * TAU })), []);
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  useFrame((st) => {
+    const t = st.clock.elapsedTime;
+    g.current.position.set(at.x + Math.sin(t * 17) * 0.08, 0, at.z + Math.cos(t * 13) * 0.08);
+    g.current.rotation.y = t * 2.5;
+    refs.current.forEach((m, i) => { if (m) m.scale.setScalar(puffs[i].s * (1 + Math.sin(t * 11 + puffs[i].o) * 0.18)); });
   });
-  return <group ref={g} scale={(look as any).size * 1.45}><PetModel species="dog" look={look} anim={anim} youth={0} /></group>;
+  return (
+    <group ref={g} onClick={(e) => { e.stopPropagation(); onSplit(); }}>
+      {puffs.map((p, i) => (
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} position={[Math.cos(p.a) * p.r, p.y, Math.sin(p.a) * p.r]} castShadow>
+          <sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color={i % 3 ? '#EDEAE4' : '#D6D0C6'} roughness={1} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.7, 0]}><sphereGeometry args={[1.3, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+      <Html position={[0, 1.9, 0]} center zIndexRange={[5, 0]}><button className="fight-label" onClick={onSplit}>💥 ¡Tócala para separarlos!</button></Html>
+    </group>
+  );
 }
 
 function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
@@ -219,38 +282,142 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
   const m = useRef(newMover(V(1, 0, 0)));
   const focus = useRef(V(1, 0.6, 0));
   const hand = useRef(V(0, 2.4, 2));
-  const dogs = useRef<Mover[]>([]);
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
-  const [peed, setPeed] = useState(false);
-  const friends = useMemo(() => (cat ? [] : ['beagle', 'caniche', 'pastor'].map((b, i) => ({ b: BREEDS.dog.find((x) => x.id === b && x.id !== pet.breed)?.id ?? 'mestizo', p: V(34 + i * 4, 0, i % 2 ? 3 : -1.5) }))), [cat, pet.breed]);
+  const [puddles, setPuddles] = useState<THREE.Vector3[]>([]);
+  const [thoughts, setThoughts] = useState<Record<number, string>>({});
+  const [fight, setFight] = useState<{ a: Npc; b: Npc; at: THREE.Vector3 } | null>(null);
+  const fightRef = useRef<{ a: Npc; b: Npc; t: number } | null>(null);
+  const director = useRef({ next: 6, met: false });
+  const ME = -1;
+
+  // Otros perros (solo si la mascota es un perro: a los gatos no se les mezcla con perros).
+  const npcs = useMemo<Npc[]>(() => {
+    if (cat) return [];
+    const pool = BREEDS.dog.filter((x) => x.id !== pet.breed).map((x) => x.id);
+    return [0, 1, 2, 3].map((i) => {
+      const breed = pool[(i * 3 + 1) % pool.length];
+      const lk = getLook('dog', breed, Math.floor(Math.random() * getBreed('dog', breed).colors.length));
+      return { id: i, m: newMover(V(32 + i * 3.6, 0, i % 2 ? 2.8 : -2)), anim: newAnim(), look: lk, scale: (lk as any).size * 1.45, friends: new Set<number>(), lastPee: -99 };
+    });
+  }, [cat, pet.breed]);
 
   const say = (icon: string, key: string) => api.current.say(icon, key);
+  const think = (id: number, emoji: string, ms = 3200) => {
+    setThoughts((x) => ({ ...x, [id]: emoji }));
+    setTimeout(() => setThoughts((x) => { if (x[id] !== emoji) return x; const y = { ...x }; delete y[id]; return y; }), ms);
+  };
   const b = m.current;
+  const inPark = (p: THREE.Vector3) => V(THREE.MathUtils.clamp(p.x, PARK.x0 + 0.8, PARK.x1 - 0.8), 0, THREE.MathUtils.clamp(p.z, PARK.z0 + 0.6, PARK.z1 - 0.6));
+  const randomPark = () => V(rnd(PARK.x0 + 1, PARK.x1 - 1), 0, rnd(PARK.z0 + 0.6, PARK.z1 - 0.6));
+
+  /** Se presentan oliéndose el culete (de lado y al revés) y acaban siendo amigos. */
+  const meet = (A: Mover, idA: number, B: Mover, idB: number, done?: () => void) => {
+    const mid = A.pos.clone().add(B.pos).multiplyScalar(0.5);
+    const P = inPark(mid);
+    A.busy = B.busy = true; A.follow = B.follow = null;
+    let left = 2;
+    const end = () => {
+      if (--left > 0) return;
+      left = -99; // ya terminado (por llegada de ambos o por tiempo)
+      A.busy = B.busy = false;
+      think(idA, '🤝'); think(idB, '💛');
+      A.act = B.act = 'happy'; A.actT = B.actT = 1.6; A.face = B.face = null;
+      done?.();
+    };
+    A.actT = B.actT = 0;
+    A.queue = [{ to: V(P.x, 0, P.z - 0.38), run: true, then: ['sniff', 3.2], face: Math.PI / 2, cb: end }];
+    B.queue = [{ to: V(P.x, 0, P.z + 0.38), run: true, then: ['sniff', 3.2], face: -Math.PI / 2, cb: end }];
+    setTimeout(() => { think(idA, '👃', 2500); think(idB, '👃', 2500); }, 1500);
+    setTimeout(() => { if (left > 0) { left = 1; end(); } }, 9000); // si algo los interrumpe, no se quedan esperando
+  };
+  /** Uno persigue al otro por el parque unos segundos. */
+  const chase = (A: Mover, B: Mover) => {
+    A.busy = B.busy = true; A.actT = B.actT = 0;
+    B.queue = [{ to: randomPark(), run: true }, { to: randomPark(), run: true }, { to: randomPark(), run: true }];
+    A.follow = B; A.queue = [{ to: B.pos.clone(), run: true }];
+    setTimeout(() => {
+      A.follow = null; A.queue = []; B.queue = [];
+      A.busy = B.busy = false;
+      A.act = 'bow'; A.actT = 1.4; B.act = 'happy'; B.actT = 1.4;
+    }, rnd(4500, 7000));
+  };
+  /** Dos perros se enzarzan: corren el uno hacia el otro y se forma la nube. */
+  const brawl = (A: Npc, B: Npc) => {
+    A.m.busy = B.m.busy = true; A.m.actT = B.m.actT = 0;
+    const mid = inPark(A.m.pos.clone().add(B.m.pos).multiplyScalar(0.5));
+    let left = 2;
+    const start = () => {
+      if (--left) return;
+      A.m.hidden = B.m.hidden = true;
+      fightRef.current = { a: A, b: B, t: 9 };
+      setFight({ a: A, b: B, at: mid });
+      sfx.play('voice', 'dog'); setTimeout(() => sfx.play('voice', 'dog'), 300);
+    };
+    A.m.queue = [{ to: mid.clone().add(V(-0.3, 0, 0)), run: true, cb: start }];
+    B.m.queue = [{ to: mid.clone().add(V(0.3, 0, 0)), run: true, cb: start }];
+  };
+  const split = () => {
+    const f = fightRef.current;
+    if (!f) return;
+    fightRef.current = null;
+    setFight(null);
+    f.a.m.hidden = f.b.m.hidden = false;
+    f.a.m.busy = f.b.m.busy = false;
+    const away = (n: Npc, dir: number) => { n.m.queue = [{ to: inPark(n.m.pos.clone().add(V(dir * 3.5, 0, rnd(-2, 2)))), run: true, then: ['no', 1.4] }]; };
+    away(f.a, -1); away(f.b, 1);
+    think(f.a.id, '😤'); think(f.b.id, '😤');
+    sfx.play('ok');
+    say('🤗', 'walk.split');
+  };
+  /** Olfatea un árbol y hace pis (los perros de pie levantan la pata). */
+  const peeAt = (M: Mover, tree: THREE.Vector3, after?: () => void) => {
+    const spot = V(tree.x + 0.95, 0, tree.z + 0.75);
+    M.queue = [{ to: spot, run: true, then: ['sniff', 2], cb: () => {
+      M.heading = -0.9; M.act = 'pee'; M.actT = 2.4;
+      M.after = () => { setPuddles((p) => [...p.slice(-8), spot.clone().add(V(-0.3, 0, -0.2))]); M.act = 'happy'; M.actT = 1; after?.(); };
+    } }];
+  };
+
   const routes: Record<string, () => Step[]> = {
     ramp: () => [{ to: V(35.3, 0, -3), run: true }, { to: V(37, 1.12, -3), run: true }, { to: V(38.7, 0, -3), run: true, then: ['happy', 1.2] }],
     hurdle: () => [{ to: V(34.4, 0, 2.2), run: true }, { to: V(37.6, 0, 2.2), run: true, arc: 1.0, then: ['happy', 1.2] }],
     bridge: () => [{ to: V(38.7, 0, 0.6), run: true }, { to: V(39.8, 0.68, 0.6) }, { to: V(42.2, 0.68, 0.6), run: true }, { to: V(43.3, 0, 0.6), then: ['happy', 1.2] }],
     stumps: () => [{ to: V(39.1, 0, -4.3), run: true }, { to: V(40, 0.35, -4.6), arc: 0.4, run: true }, { to: V(41.1, 0.55, -4.9), arc: 0.4, run: true }, { to: V(42.2, 0.35, -4.5), arc: 0.4, run: true }, { to: V(43.1, 0, -4.2), arc: 0.35, run: true, then: ['happy', 1.2] }],
-    bench: () => [{ to: V(30, 0, 3.0), run: true }, { to: V(30, 0.56, 3.75), arc: 0.4, then: ['sit', 3.5] }, { to: V(30, 0, 2.9), arc: 0.3 }],
+    bench: () => [{ to: V(30, 0, 3.0), run: true }, { to: V(30, 0.56, 3.75), arc: 0.4, then: [cat ? 'lick' : 'sit', 3.5] }, { to: V(30, 0, 2.9), arc: 0.3 }],
     tree: () => [{ to: V(TREE.x + 0.95, 0, TREE.z + 0.75), run: !cat, then: ['sniff', 2.4], cb: () => say('🌳', 'walk.tree') }],
+    circles: () => { // corre en círculos
+      const c = inPark(b.pos.clone());
+      return Array.from({ length: 11 }, (_, i) => ({ to: inPark(V(c.x + Math.cos(i * 0.75) * 1.4, 0, c.z + Math.sin(i * 0.75) * 1.4)), run: true }));
+    },
   };
   // Órdenes que llegan desde la interfaz y desde los clics.
   api.current.goto = (p) => {
-    if (api.current.phase === 'park') b.queue = [{ to: V(THREE.MathUtils.clamp(p.x, PARK.x0, PARK.x1), 0, THREE.MathUtils.clamp(p.z, PARK.z0, PARK.z1)), run: !cat }];
+    b.busy = false; b.follow = null;
+    if (api.current.phase === 'park') b.queue = [{ to: inPark(p), run: !cat }];
     else b.queue = [{ to: V(THREE.MathUtils.clamp(p.x, 0.5, Math.min(STREET_END, b.pos.x + 8)), 0, THREE.MathUtils.clamp(p.z, -0.9, 0.9)) }];
     b.actT = 0; b.after = null;
     sfx.play('tap');
   };
-  api.current.item = (id) => { if (api.current.phase !== 'park') return; b.queue = routes[id]?.() ?? []; b.actT = 0; b.after = null; sfx.play('play', pet.species); };
+  api.current.item = (id) => { if (api.current.phase !== 'park') return; b.busy = false; b.follow = null; b.queue = routes[id]?.() ?? []; b.actT = 0; b.after = null; sfx.play('play', pet.species); };
+  if (__DEBUG__) (window as any).__brawl = () => { const f = npcs.filter((n) => !n.m.hidden && !n.m.busy); if (f.length >= 2) brawl(f[0], f[1]); };
   api.current.unleash = () => {
     api.current.setPhase('park');
+    api.current.reachedPark = true;
     sfx.play('ok');
     if (cat) { b.queue = [{ to: V(28.5, 0, 0.3), then: ['sit', 3], cb: () => say('😾', 'walk.grumpy') }]; return; }
-    // El perro, nada más soltarlo: corre a su árbol, lo huele y hace pis.
-    b.queue = [
-      { to: V(TREE.x + 0.95, 0, TREE.z + 0.75), run: true, then: ['sniff', 2.2], cb: () => { b.heading = -0.9; b.act = 'pee'; b.actT = 2.6; b.after = () => { setPeed(true); api.current.relieved = true; say('🌳', 'walk.tree'); b.act = 'happy'; b.actT = 1.4; }; } },
-    ];
+    // El perro, nada más soltarlo: corre a su árbol, lo huele, hace pis… y va a conocer a otro perro.
+    b.busy = true;
+    peeAt(b, TREE, () => {
+      api.current.relieved = true;
+      say('🌳', 'walk.tree');
+      const other = npcs.filter((n) => !n.m.busy && !n.m.hidden).sort((x, y) => x.m.pos.distanceTo(b.pos) - y.m.pos.distanceTo(b.pos))[0];
+      setTimeout(() => {
+        if (other) meet(b, ME, other.m, other.id, () => { other.friends.add(ME); say('🐶', 'walk.friend'); });
+        else b.busy = false;
+        director.current.met = true;
+      }, 1100);
+    });
   };
 
   useFrame((state, raw) => {
@@ -258,25 +425,76 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     const phase = api.current.phase;
     const a = anim.current;
     a.grumpy = cat;
+    if (b.follow && b.queue.length) b.queue[0].to.copy(b.follow.pos).setY(0);
     const r = stepMover(b, dt, speedMult);
     a.action = r.action; a.speed = r.speed;
     if (phase === 'street' && b.pos.x >= STREET_END - 0.6) api.current.setPhase('gate');
-    // Paseo libre por el parque cuando nadie le manda nada.
-    if (phase === 'park' && !b.queue.length && b.actT <= 0) {
-      b.idleT -= dt;
-      if (b.idleT <= 0) {
-        b.idleT = rnd(1, 3) * (cat ? 2.2 : 1);
-        const q = Math.random();
-        if (cat) { if (q < 0.55) { b.act = 'sit'; b.actT = rnd(3, 6); } else b.queue = [{ to: V(rnd(27.5, 33), 0, rnd(-3, 3)) }]; }
-        else if (q < 0.3) b.queue = [{ to: V(rnd(PARK.x0 + 1, PARK.x1 - 1), 0, rnd(PARK.z0 + 0.5, PARK.z1 - 0.5)), run: true }];
-        else if (q < 0.55) { const ks = Object.keys(routes); b.queue = routes[ks[Math.floor(Math.random() * ks.length)]](); }
-        else if (q < 0.8 && dogs.current.length) {
-          const d = dogs.current[Math.floor(Math.random() * dogs.current.length)];
-          b.queue = [{ to: d.pos.clone().add(V(0.9, 0, 0.6)).setY(0), run: true, then: ['sniff', 1.8], cb: () => { say('🐶', 'walk.friend'); sfx.play('voice', 'dog'); b.act = 'happy'; b.actT = 1.5; } }];
-          d.queue = []; d.act = 'happy'; d.actT = 4;
-        } else { b.act = 'sit'; b.actT = rnd(2, 4); }
+
+    // ── Los perros del parque ──
+    for (const n of npcs) {
+      const M = n.m;
+      if (M.hidden) continue;
+      if (M.follow && M.queue.length) M.queue[0].to.copy(M.follow.pos).setY(0);
+      const rr = stepMover(M, dt, 0.85);
+      n.anim.action = rr.action; n.anim.speed = rr.speed;
+      if (M.busy || M.queue.length || M.actT > 0) continue;
+      M.idleT -= dt;
+      if (M.idleT > 0) continue;
+      M.idleT = rnd(1.5, 4.5);
+      const q = Math.random();
+      const now = state.clock.elapsedTime;
+      if (q < 0.18 && now - n.lastPee > 25) { n.lastPee = now; peeAt(M, TREES[Math.floor(Math.random() * TREES.length)]); }
+      else if (q < 0.6) M.queue = [{ to: randomPark(), run: Math.random() < 0.35 }];
+      else { M.act = (['sit', 'sniff', 'scratch', 'bow'] as const)[Math.floor(Math.random() * 4)]; M.actT = rnd(1.8, 3.5); }
+    }
+
+    // ── Director de escena: presentaciones, persecuciones y alguna pelea entre los perros ──
+    const d = director.current;
+    if (phase === 'park' && npcs.length) {
+      d.next -= dt;
+      if (d.next <= 0) {
+        d.next = rnd(4, 7);
+        const free = npcs.filter((n) => !n.m.busy && !n.m.hidden && !n.m.queue.length);
+        if (free.length >= 2) {
+          const [x, y] = free.sort(() => Math.random() - 0.5);
+          const q = Math.random();
+          if (!x.friends.has(y.id) && q < 0.45) meet(x.m, x.id, y.m, y.id, () => { x.friends.add(y.id); y.friends.add(x.id); });
+          else if (q < 0.78) chase(x.m, y.m);
+          else if (!fightRef.current) brawl(x, y);
+        }
       }
     }
+    if (fightRef.current) { fightRef.current.t -= dt; if (fightRef.current.t <= 0) split(); }
+
+    // ── La mascota del jugador en el parque, cuando no le mandas nada ──
+    if (phase === 'park' && !b.busy && !b.queue.length && b.actT <= 0 && (cat || d.met)) {
+      b.idleT -= dt;
+      if (b.idleT <= 0) {
+        b.idleT = rnd(0.8, 2.5) * (cat ? 2 : 1);
+        const q = Math.random();
+        if (cat) {
+          if (q < 0.25) { b.act = 'lick'; b.actT = rnd(3, 5); }
+          else if (q < 0.45) { b.act = 'groom'; b.actT = rnd(3, 5); }
+          else if (q < 0.6) { b.act = 'bow'; b.actT = 2; } // se estira
+          else if (q < 0.72) b.queue = routes.bench();
+          else if (q < 0.82) b.queue = routes.stumps().slice(0, 3);
+          else if (q < 0.92) { b.act = 'sit'; b.actT = rnd(3, 6); }
+          else b.queue = [{ to: V(rnd(27.5, 33), 0, rnd(-3, 3)) }];
+        } else {
+          const strangers = npcs.filter((n) => !n.m.busy && !n.m.hidden && !n.friends.has(ME));
+          const anyFree = npcs.filter((n) => !n.m.busy && !n.m.hidden);
+          if (q < 0.18 && strangers.length) { const o = strangers[0]; meet(b, ME, o.m, o.id, () => o.friends.add(ME)); }
+          else if (q < 0.36) { const ks = ['ramp', 'hurdle', 'bridge', 'stumps']; b.queue = routes[ks[Math.floor(Math.random() * ks.length)]](); }
+          else if (q < 0.48) b.queue = routes.circles();
+          else if (q < 0.6 && anyFree.length) { const o = anyFree[Math.floor(Math.random() * anyFree.length)]; if (Math.random() < 0.5) chase(b, o.m); else chase(o.m, b); }
+          else if (q < 0.7) { b.act = 'scratch'; b.actT = 2.2; }
+          else if (q < 0.78) { b.act = 'bow'; b.actT = 1.4; }
+          else if (q < 0.86) b.queue = routes.bench();
+          else b.queue = [{ to: randomPark(), run: true }];
+        }
+      }
+    }
+
     g.current.position.copy(b.pos);
     g.current.rotation.y = b.heading;
     if (__DEBUG__) (window as any).__walkPet = [b.pos.x, b.pos.y, b.pos.z, a.action];
@@ -295,15 +513,17 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
       handle.current.position.copy(hand.current);
     }
 
-    // Cámara que acompaña.
-    focus.current.lerp(V(b.pos.x, 0.7, b.pos.z * 0.6), 1 - Math.exp(-3 * dt));
-    const off = phase === 'park' ? V(3.5, 9, 12.5) : V(2.5, 6.2, 9.5);
-    state.camera.position.lerp(focus.current.clone().add(off), 1 - Math.exp(-2.5 * dt));
+    // Cámara alejada: en la calle se ve la ciudad; en el parque, casi todo el recinto.
+    const park = phase === 'park';
+    const want = park ? b.pos.clone().lerp(PARK_CENTER, 0.5) : V(b.pos.x + 2.5, 0, 0);
+    focus.current.lerp(V(want.x, 0.7, want.z * 0.6), 1 - Math.exp(-2.5 * dt));
+    const off = park ? V(5, 15.5, 21) : V(3.5, 10, 15.5);
+    state.camera.position.lerp(focus.current.clone().add(off), 1 - Math.exp(-2 * dt));
     state.camera.lookAt(focus.current);
     const day = daylight();
     hemi.current.intensity = 0.35 + 0.65 * day;
     sun.current.intensity = 0.15 + 1.5 * day;
-    sun.current.position.set(b.pos.x + 6, 11, 8); sun.current.target.position.set(b.pos.x, 0, 0); sun.current.target.updateMatrixWorld();
+    sun.current.position.set(focus.current.x + 6, 14, 10); sun.current.target.position.set(focus.current.x, 0, 0); sun.current.target.updateMatrixWorld();
     document.body.dataset.time = day < 0.35 ? 'night' : 'day';
   });
 
@@ -313,13 +533,15 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     <>
       <FitFov base={34} />
       <hemisphereLight ref={hemi} args={['#FFF7E8', '#B9D49A', 1]} />
-      <directionalLight ref={sun} position={[6, 11, 8]} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.04}
-        shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-camera-far={40} />
+      <directionalLight ref={sun} position={[6, 14, 10]} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.04}
+        shadow-camera-left={-22} shadow-camera-right={22} shadow-camera-top={18} shadow-camera-bottom={-18} shadow-camera-far={60} />
       <Street onGround={onGround} />
-      <Park onGround={onGround} onItem={onItem} peed={peed} />
-      {friends.map((f, i) => <ParkDog key={i} breed={f.b} start={f.p} register={(mv) => { dogs.current.push(mv); }} />)}
+      <Park onGround={onGround} onItem={onItem} puddles={puddles} />
+      {npcs.map((n) => <ParkDog key={n.id} npc={n} thought={thoughts[n.id]} />)}
+      {fight && <FightCloud at={fight.at} onSplit={split} />}
       <group ref={g} scale={scale}>
         <PetModel species={pet.species} look={look} anim={anim} youth={youth} name={pet.name} tagColor={pet.tagColor} />
+        {thoughts[ME] && <Html position={[0, 1.35, 0]} center zIndexRange={[5, 0]}><div className="thought-3d">{thoughts[ME]}</div></Html>}
       </group>
       <mesh ref={leash}><cylinderGeometry args={[0.018, 0.018, 1, 6]} /><Mat c={shade(pet.tagColor, -0.2)} rough={0.6} /></mesh>
       <mesh ref={handle} rotation={[0.4, 0, 0.3]}><torusGeometry args={[0.16, 0.04, 8, 16]} /><Mat c={pet.tagColor} rough={0.5} /></mesh>
@@ -330,6 +552,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
 interface WalkApi {
   phase: 'street' | 'gate' | 'park';
   relieved: boolean;
+  reachedPark: boolean;
   setPhase(p: 'street' | 'gate' | 'park'): void;
   say(icon: string, key: string): void;
   goto(p: THREE.Vector3): void;
@@ -346,7 +569,7 @@ export function WalkScreen() {
   const api = useRef<WalkApi>(null!);
   if (!api.current) {
     api.current = {
-      phase: 'street', relieved: false,
+      phase: 'street', relieved: false, reachedPark: false,
       setPhase: (p) => { if (api.current.phase === p) return; api.current.phase = p; setPhaseState(p); },
       say: (icon, key) => { const id = Date.now(); setMsg({ icon, key, id }); setTimeout(() => setMsg((x) => (x?.id === id ? null : x)), 3500); },
       goto: () => {}, item: () => {}, unleash: () => {},
@@ -356,7 +579,7 @@ export function WalkScreen() {
   return (
     <div className="screen game walk">
       <div className="scene">
-        <Canvas shadows="soft" dpr={[1, 1.5]} camera={{ fov: 34, position: [3.5, 6.2, 9.5], near: 0.1, far: 90 }} gl={{ alpha: true, powerPreference: 'high-performance' }}>
+        <Canvas shadows="soft" dpr={[1, 1.5]} camera={{ fov: 34, position: [4.5, 10, 15.5], near: 0.1, far: 140 }} gl={{ alpha: true, powerPreference: 'high-performance' }}>
           <World api={api} />
         </Canvas>
       </div>
@@ -369,7 +592,7 @@ export function WalkScreen() {
         {msg && <div className="bubble walk-bubble" key={msg.id}><span aria-hidden>{msg.icon}</span> {t(msg.key)}</div>}
         <div className="walk-actions">
           {phase === 'gate' && <button className="btn primary big" onClick={() => api.current.unleash()}>🔓 {t('walk.unleash')}</button>}
-          <button className="btn big" onClick={() => { sfx.play('tap'); endWalk(api.current.relieved); }}>🏡 {t('walk.home')}</button>
+          <button className="btn big" onClick={() => { sfx.play('tap'); endWalk(api.current.relieved, api.current.reachedPark); }}>🏡 {t('walk.home')}</button>
         </div>
       </div>
     </div>

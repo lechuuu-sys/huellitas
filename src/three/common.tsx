@@ -4,7 +4,8 @@ import type { Species } from '../sim/types';
 
 /** Acciones que saben representar los modelos. El cerebro (PetActor) decide cuál toca. */
 export type AnimAction =
-  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek' | 'no' | 'pee';
+  | 'idle' | 'walk' | 'fly' | 'eat' | 'drink' | 'sleep' | 'wash' | 'happy' | 'attention' | 'sit' | 'sniff' | 'groom' | 'peek' | 'no' | 'pee'
+  | 'hide' | 'chew' | 'paw' | 'scratch' | 'lick' | 'bow';
 
 /** Estado de animación compartido entre el cerebro y el modelo (mutable, sin re-render). */
 export interface Anim {
@@ -25,6 +26,22 @@ export const groomFx = { active: false, foam: 0, wet: 0, tool: null as null | 's
 
 /** Captura de la escena para el álbum (la registra la escena, la usa la interfaz). */
 export const photo: { take: null | (() => string | null) } = { take: null };
+
+/** Estado visual de la casa que controla la mascota: plato en la boca, armario entreabierto. */
+export const roomFx = { bowlCarried: false, wardrobe: 0 };
+
+// ───────────── Hora visual ─────────────
+// Cada vez que se abre la app empieza de día en casa (mediodía) y el reloj visual avanza con el
+// tiempo real de la sesión. El horario nocturno de la simulación solo cuenta con la app cerrada.
+const sessionStart = Date.now();
+/** Permite al panel de pruebas forzar la hora visual (null = reloj de sesión). */
+export const timeOverride: { hour: number | null } = { hour: null };
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** 1 = pleno día, 0 = noche cerrada. */
+export function daylight(): number {
+  const h = timeOverride.hour ?? (12 + (Date.now() - sessionStart) / 3_600_000) % 24;
+  return smooth(6, 8.5, h) * (1 - smooth(18.5, 21, h));
+}
 
 export const newAnim = (): Anim => ({ action: 'idle', speed: 0, petted: 0, weak: 0, reduced: false, grumpy: false });
 

@@ -11,7 +11,7 @@ export type ActionKind = 'feed' | 'water' | 'play' | 'clean' | 'sleep' | 'pet' |
 
 /** Caca o pis pendiente de limpiar. `pos` es null hasta que la mascota lo deja en la estancia. */
 export interface Mess { id: string; type: 'poop' | 'pee'; at: number; pos: [number, number, number] | null; room?: RoomId }
-export type RoomId = 'living' | 'bedroom';
+export type RoomId = 'living' | 'bedroom' | 'bathroom';
 
 export type Needs = Record<NeedKey, number>;
 

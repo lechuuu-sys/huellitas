@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DAY, HOUR } from '../sim/config';
-import { advance, advanceActive, ageDay, applyAction, cleanMess, fastForwardSleep, relievedOutside, mostUrgent, stageOf, vetCheck, type ActionResult, type VetResult } from '../sim/engine';
+import { advance, advanceActive, ageDay, applyAction, cleanMess, fastForwardSleep, relievedOutside, afterPark, mostUrgent, stageOf, vetCheck, type ActionResult, type VetResult } from '../sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave, uid, type AdoptionData } from '../sim/save';
 import type { ActionKind, NeedKey, SaveGame, Settings, Species, Stage } from '../sim/types';
 import { kvGet, kvSet, kvSetSync, requestPersistence } from './persistence';
@@ -56,10 +56,16 @@ interface GameState {
   toggleRoom(key: 'lampOn' | 'curtainClosed'): void;
   finishGroom(): void;
   setRoom(id: RoomId): void;
+  /** Emoji que la mascota «piensa» por iniciativa propia (p. ej. 🦮 al rascar la puerta). */
+  thought: string | null;
+  setThought(e: string | null): void;
+  /** Petición de baño (perro y gato lo hacen por gestos en el cuarto de baño). */
+  groomReq: number;
+  requestClean(): void;
   /** Paseo (perros y gatos): la pantalla pasa a la calle y el parque. */
   walking: boolean;
   startWalk(): void;
-  endWalk(relieved: boolean): void;
+  endWalk(relieved: boolean, park?: boolean): void;
   /** Hace una foto de la escena 3D y la guarda en el álbum. */
   takePhoto(): boolean;
   deletePhoto(id: string): void;
@@ -155,6 +161,16 @@ export const useGame = create<GameState>((set, get) => {
 
     setRoom(id) { mutate((s) => { s.room.current = id; }); },
 
+    thought: null,
+    setThought(e) { if (get().thought !== e) set({ thought: e }); },
+
+    groomReq: 0,
+    requestClean() {
+      const pet = get().save.activePet;
+      if (pet && (pet.species === 'dog' || pet.species === 'cat')) set({ groomReq: get().groomReq + 1 });
+      else get().act('clean');
+    },
+
     walking: false,
     startWalk() {
       const pet = get().save.activePet;
@@ -167,9 +183,10 @@ export const useGame = create<GameState>((set, get) => {
       sfx.play('ok');
       set({ walking: true, bubble: null });
     },
-    endWalk(relieved) {
+    endWalk(relieved, park = false) {
       mutate((s) => {
         if (relieved) relievedOutside(s);
+        if (park) afterPark(s);
         const pet = s.activePet;
         if (pet && !s.memories.some((m) => m.type === 'first-walk' && m.petId === pet.id)) s.memories.push({ id: uid(), at: now(), type: 'first-walk', petId: pet.id, petName: pet.name });
       });
@@ -215,6 +232,7 @@ export const useGame = create<GameState>((set, get) => {
       if (!slotId && idx.list.length === 0) { slotId = uid(); loaded = { save: createNewSave(now()), recovered: false }; } // primera vez
       const save = loaded?.save ?? createNewSave(now());
       advance(save, now());
+      if (save.activePet) save.activePet.sleeping = false; // cada sesión empieza de día, con la mascota despierta
       lastStage = save.activePet ? stageOf(save.activePet) : null;
       set({ save, slotId, slots: idx.list, ready: true, recovered: !!loaded?.recovered });
       if (slotId && save.activePet) void kvSet(`backup:${slotId}`, JSON.stringify(save));
@@ -234,6 +252,7 @@ export const useGame = create<GameState>((set, get) => {
       const loaded = await loadSlot(id);
       if (!loaded) return;
       advance(loaded.save, now());
+      if (loaded.save.activePet) loaded.save.activePet.sleeping = false;
       lastStage = loaded.save.activePet ? stageOf(loaded.save.activePet) : null;
       lastNeedBubble = now();
       set({ save: loaded.save, slotId: id, recovered: loaded.recovered, bubble: null, event: null });

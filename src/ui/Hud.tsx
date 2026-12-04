@@ -56,6 +56,7 @@ const THOUGHT: Record<NeedKey, string> = { food: '🍖', water: '💧', rest: '�
 function Thought({ hidden }: { hidden: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const need = useGame((s) => { const p = s.save.activePet!; return p.sleeping ? null : mostUrgent(p); });
+  const own = useGame((s) => s.thought); // lo que piensa por iniciativa propia (🦮 junto a la puerta, 🍖 con el plato)
   useEffect(() => {
     let raf = 0;
     const loop = () => {
@@ -65,8 +66,8 @@ function Thought({ hidden }: { hidden: boolean }) {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
-  if (!need || hidden) return null;
-  return <div ref={el} className="thought" role="status" aria-label={t(`need.${need}`)}><span>{THOUGHT[need]}</span></div>;
+  if ((!need && !own) || hidden) return null;
+  return <div ref={el} className={`thought ${own ? 'own' : ''}`} role="status" aria-label={need ? t(`need.${need}`) : ''}><span>{own ?? THOUGHT[need!]}</span></div>;
 }
 
 function Hearts() {
@@ -132,18 +133,20 @@ export function Hud() {
   const command = useGame((s) => s.command);
   const startWalk = useGame((s) => s.startWalk);
   const walker = pet.species === 'dog' || pet.species === 'cat';
-  const other = roomId === 'living' ? 'bedroom' : 'living';
+  const groomReq = useGame((s) => s.groomReq);
   const say = useGame((s) => s.say);
   /** Perro y gato se bañan por gestos; loro y pez mantienen su limpieza directa. */
+  useEffect(() => { // botón «Aseo» o toque en la bañera
+    if (!groomReq) return;
+    const p = useGame.getState().save.activePet!;
+    if (p.sleeping) say('💤', 'bubble.asleep', 2500);
+    else if (p.needs.hygiene >= FULL_THRESHOLD) act('clean'); // ya está limpio: dice que no
+    else { sfx.play('tap'); setShop(false); setGroom(true); }
+  }, [groomReq]); // eslint-disable-line react-hooks/exhaustive-deps
   const onAction = (a: BarAction) => {
     sfx.unlock();
-    if (a === 'clean' && (pet.species === 'dog' || pet.species === 'cat')) {
-      if (pet.sleeping) say('💤', 'bubble.asleep', 2500);
-      else if (pet.needs.hygiene >= FULL_THRESHOLD) act('clean'); // ya está limpio: dice que no
-      else { sfx.play('tap'); setShop(false); setGroom(true); }
-      return;
-    }
-    act(a);
+    if (a === 'clean') useGame.getState().requestClean();
+    else act(a);
   };
   const stage = stageOf(pet);
 
@@ -158,9 +161,13 @@ export function Hud() {
           </div>
         </div>
         {pet.species !== 'fish' && (
-          <button className="pill room-btn" onClick={() => command('room', { target: other })} aria-label={t('room.go', { room: t(`room.${other}`) })}>
-            <span aria-hidden>🚪</span><strong>{t(`room.to.${other}`)}</strong>
-          </button>
+          <nav className="rooms pill" aria-label={t('room.title')}>
+            {(['living', 'bedroom', 'bathroom'] as const).map((r) => (
+              <button key={r} className={r === roomId ? 'on' : ''} aria-current={r === roomId} onClick={() => { sfx.play('tap'); command('room', { target: r }); }}>
+                <span aria-hidden>{r === 'living' ? '🛋️' : r === 'bedroom' ? '🛏️' : '🛁'}</span><strong>{t(`room.${r}`)}</strong>
+              </button>
+            ))}
+          </nav>
         )}
         <div className="spacer" />
         <div className="pill credits" aria-label={`${credits} ${t('hud.credits')}`}><Paw /><strong>{credits}</strong></div>

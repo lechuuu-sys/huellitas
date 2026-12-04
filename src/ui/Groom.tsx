@@ -10,7 +10,7 @@ import { groomFx, petScreen } from '../three/common';
 type Tool = 'soap' | 'hose' | 'dryer';
 const TOOLS: { id: Tool; icon: string }[] = [{ id: 'soap', icon: '🧼' }, { id: 'hose', icon: '🚿' }, { id: 'dryer', icon: '💨' }];
 /** Píxeles de frotado necesarios para completar cada paso. */
-const RUB = 1500;
+const RUB = 650;
 
 export function Groom({ onClose }: { onClose: () => void }) {
   const name = useGame((s) => s.save.activePet!.name);

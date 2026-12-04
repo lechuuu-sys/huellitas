@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, ECONOMY, HOUR, SIM } from '../src/sim/config';
 import {
-  advance, advanceActive, ALL_NEEDS, ageDay, applyAction, cycleComplete, cleanMess, relievedOutside, growthScale, fastForwardSleep, spend, stageOf, vetCheck,
+  advance, advanceActive, ALL_NEEDS, ageDay, applyAction, cycleComplete, cleanMess, relievedOutside, afterPark, growthScale, fastForwardSleep, spend, stageOf, vetCheck,
 } from '../src/sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
 import type { SaveGame, Species } from '../src/sim/types';
@@ -558,5 +558,38 @@ describe('agenda, resumen semanal y logros', () => {
     expect(c.stats).toEqual({ pet: 5 });
     expect(c.history).toEqual([{ day: '2026-01-01', done: { feed: 2 } }]);
     expect(c.agendaDays).toBe(0);
+  });
+});
+
+describe('ritmo de sesión', () => {
+  it('con la app abierta las barras bajan en minutos; cerrada, despacio', () => {
+    const s = newGame();
+    s.activePet!.activeMs = 20 * DAY;
+    Object.assign(s.activePet!.needs, { food: 100, water: 100, fun: 100 });
+    for (let i = 1; i <= 120; i++) advance(s, T0 + i * 5000); // 10 minutos, refrescando cada 5 s
+    const n = s.activePet!.needs;
+    expect(n.food).toBeLessThan(15);
+    expect(n.water).toBeLessThan(10);
+    expect(n.fun).toBeLessThan(15);
+    expect(n.health).toBe(100);
+    const t = T0 + 600_000;
+    Object.assign(n, { food: 100 });
+    advance(s, t + 2 * HOUR); // dos horas cerrada
+    expect(n.food).toBeGreaterThan(90);
+  });
+
+  it('con la app abierta no hay noche: no se duerme ni se frena el ritmo', () => {
+    const night = new Date(2026, 0, 5, 23, 0).getTime();
+    const s = newGame('dog', night);
+    s.activePet!.needs.food = 100;
+    for (let i = 1; i <= 60; i++) advance(s, night + i * 5000);
+    expect(s.activePet!.needs.food).toBeLessThan(60);
+  });
+
+  it('volver del parque deja la higiene muy baja, con hambre y sed', () => {
+    const s = newGame();
+    Object.assign(s.activePet!.needs, { food: 90, water: 90, hygiene: 90 });
+    afterPark(s);
+    expect(s.activePet!.needs).toMatchObject({ hygiene: 12, food: 30, water: 25 });
   });
 });

@@ -9,8 +9,9 @@ import { getBreed, getLook, PERSONALITY_MODS } from '../sim/catalog';
 import { growthScale, isNight, youthOf } from '../sim/engine';
 import { useGame, type SceneEvent } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
-import { damp, groomFx, newAnim, petFocus, petScreen, type AnimAction } from './common';
-import { LAYOUT, TANK, type V3 } from './layout';
+import { damp, daylight, groomFx, newAnim, petFocus, petScreen, roomFx, type AnimAction } from './common';
+import { LAYOUT, TANK, type Layout, type V3 } from './layout';
+import type { RoomId } from '../sim/types';
 import { PetModel } from './pets/PetModel';
 import { equippedValue, ownedToys } from '../sim/shop';
 
@@ -24,6 +25,7 @@ interface Brain {
   state: 'idle' | 'move' | 'act'; action: AnimAction; timer: number;
   target: THREE.Vector3; from: THREE.Vector3; u: number; dist: number; run: boolean; then: Then | null;
   face: number | null; faceCam: boolean; vel: THREE.Vector3; lastVocal: number; lastApproach: number; kicks: number; mess: string | null; age: number; spd: number; script: (() => void)[]; carry: string | null; groom: boolean;
+  bowl: boolean; lastBowl: number; lastDoor: number; lastChew: number;
 }
 
 type Fx = 'foam' | 'drops' | 'sparkle' | 'air';
@@ -130,6 +132,8 @@ export function PetActor() {
   const toys = useMemo(() => ownedToys(useGame.getState().save), [inventory]); // eslint-disable-line react-hooks/exhaustive-deps
   const toyRefs = useRef<Record<string, THREE.Group | null>>({});
   const toyGoal = useRef<Record<string, THREE.Vector3>>({});
+  const bowlRef = useRef<THREE.Group>(null);
+  const bowlColor = useGame((s) => equippedValue(s.save, 'bowl'));
   const L = LAYOUT[species];
   const look = useMemo(() => getLook(species, breedId, colorIdx), [species, breedId, colorIdx]);
   const breed = getBreed(species, breedId);
@@ -146,12 +150,14 @@ export function PetActor() {
   const brain = useRef<Brain>(null!);
   if (!brain.current) {
     const sleeping = useGame.getState().save.activePet!.sleeping;
-    if (sleeping && L.doors && useGame.getState().save.room.current !== 'bedroom') useGame.getState().setRoom('bedroom');
+    if (sleeping && L.exits && useGame.getState().save.room.current !== 'bedroom') useGame.getState().setRoom('bedroom');
+    roomFx.bowlCarried = false; roomFx.wardrobe = 0;
     const start = sleeping ? v(L.bed) : v(L.center);
     brain.current = {
       pos: start, heading: 0.6, pitch: 0, state: sleeping ? 'act' : 'idle', action: sleeping ? 'sleep' : 'idle', timer: sleeping ? Infinity : 1.2,
       target: start.clone(), from: start.clone(), u: 0, dist: 0, run: false, then: null, face: null, faceCam: false,
       vel: new THREE.Vector3(), lastVocal: 0, lastApproach: 0, kicks: 0, mess: null, age: 0, spd: 0, script: [], carry: null, groom: false,
+      bowl: false, lastBowl: -60, lastDoor: -60, lastChew: -15,
     };
   }
 
@@ -215,7 +221,7 @@ export function PetActor() {
     };
     const idle = (dur: number) => { b.state = 'idle'; b.action = 'idle'; b.timer = dur; b.face = null; b.faceCam = false; };
     const randomSpot = () => {
-      if (L.mode === 'perch' && L.doors && st.save.room.current === 'bedroom') { const ks = Object.values(L.targets).filter((t) => t.room === 'bedroom'); return Math.random() < 0.6 ? v(ks[Math.floor(Math.random() * ks.length)].stand) : new THREE.Vector3(rnd(-2, 2.5), 0, rnd(0, 2.8)); }
+      if (L.mode === 'perch' && L.exits && st.save.room.current !== 'living') { const cur = st.save.room.current; const ks = Object.values(L.targets).filter((t) => t.room === cur); return Math.random() < 0.6 ? v(ks[Math.floor(Math.random() * ks.length)].stand) : new THREE.Vector3(rnd(-2, 2.5), 0, rnd(0, 2.8)); }
       if (L.spots.length && (L.mode === 'perch' || Math.random() < 0.3)) return v(L.spots[Math.floor(Math.random() * L.spots.length)]);
       return new THREE.Vector3(rnd(L.bounds.min[0], L.bounds.max[0]), rnd(L.bounds.min[1], L.bounds.max[1]), rnd(L.bounds.min[2], L.bounds.max[2]));
     };
@@ -227,13 +233,15 @@ export function PetActor() {
     };
     const mark = (p: THREE.Vector3) => { if (marker.current) { marker.current.position.set(p.x, L.mode === 'swim' ? p.y : p.y + 0.03, p.z); markerT.current = 0; } };
     /** Lleva a la mascota (y la vista) a la estancia donde está lo que va a usar: entra por la puerta. */
-    const inRoom = (r: 'living' | 'bedroom') => {
-      if (!L.doors || st.save.room.current === r) return;
+    const inRoom = (r: RoomId) => {
+      if (!L.exits || st.save.room.current === r) return;
+      const from = st.save.room.current;
       st.setRoom(r);
-      b.pos.copy(v(L.doors[r])); b.spd = 0; b.script = []; b.kicks = 0;
-      b.heading = r === 'living' ? 0 : Math.PI / 2;
+      b.pos.copy(v(entryOf(L, r, from))); b.spd = 0; b.script = []; b.kicks = 0;
+      if (b.bowl) { b.bowl = false; roomFx.bowlCarried = false; st.setThought(null); }
+      b.heading = Math.atan2(-b.pos.x, -b.pos.z); // entra mirando hacia el centro
     };
-    const here = L.doors ? st.save.room.current : 'living';
+    const here: RoomId = L.exits ? st.save.room.current : 'living';
     /** Al terminar un paso: continúa el guion en curso (p. ej. pasear el palo) o queda libre. */
     const next = (dur: number) => { const f = b.script.shift(); if (f) f(); else idle(dur); };
     const toyPos = (id: string) => toyRefs.current[id]?.position.clone().setY(0) ?? v(L.center);
@@ -250,7 +258,7 @@ export function PetActor() {
           inRoom('living');
           if (L.mode === 'swim') act('happy', 2.6); else go(stand(L.water), true, { action: 'drink', dur: 2.6, face: Math.PI });
           break;
-        case 'clean': inRoom('living'); go(v(L.wash), false, { action: 'wash', dur: 3.8, faceCam: true }); break;
+        case 'clean': inRoom('bathroom'); go(v(L.wash), false, { action: 'wash', dur: 3.8, faceCam: true }); break;
         case 'play':
           inRoom('living');
           if (L.mode === 'ground') { b.kicks = 3; kick(); }
@@ -258,12 +266,17 @@ export function PetActor() {
           break;
         case 'attention': go(v(L.front), true, { action: 'attention', dur: 3.6, faceCam: true }); st.say('👋', 'bubble.hello', 2500); break;
         case 'pet': a.petted = 1; break;
-        case 'room': { // va hasta la puerta y pasa a la otra estancia
-          const r = ev.target as 'living' | 'bedroom';
-          if (!L.doors || r === here) break;
-          b.kicks = 0;
-          go(v(L.doors[here]), true);
-          b.script = [() => { inRoom(r); go(v(L.center), false); }];
+        case 'room': { // va hasta la puerta y pasa a la estancia vecina, cruzando las que haga falta
+          const r = ev.target as RoomId;
+          if (!L.exits || r === here) break;
+          b.kicks = 0; b.script = [];
+          const path = roomPath(here, r);
+          go(v(exitOf(L, here, path[0])), true);
+          path.forEach((room, i) => b.script.push(() => {
+            inRoom(room);
+            if (i < path.length - 1) go(v(exitOf(L, room, path[i + 1])), true);
+            else go(v(L.center), false);
+          }));
           break;
         }
         case 'no': if (!b.groom) { b.script = []; b.kicks = 0; act('no', 1.5, { faceCam: true }); } break;
@@ -280,6 +293,7 @@ export function PetActor() {
         case 'interact': {
           const tg = L.targets[ev.target!];
           if (!tg) break;
+          if (tg.effect === 'clean') { st.requestClean(); break; }
           inRoom(tg.room ?? 'living');
           b.kicks = 0; b.script = [];
           const p = v(tg.stand);
@@ -348,7 +362,7 @@ export function PetActor() {
     if (b.mess && b.state === 'idle') b.mess = null; // se interrumpió: lo reintenta después
 
     // ── 1c) Baño por gestos: se sienta en la zona de aseo hasta que termina ──
-    if (groomFx.active && !b.groom) { inRoom('living'); b.groom = true; b.script = []; b.kicks = 0; go(v(L.wash), true, { action: 'sit', dur: Infinity, faceCam: true }); }
+    if (groomFx.active && !b.groom) { inRoom('bathroom'); b.groom = true; b.script = []; b.kicks = 0; go(v(L.wash), true, { action: 'sit', dur: Infinity, faceCam: true }); }
     if (!groomFx.active && b.groom) { b.groom = false; act('wash', 1.2, { faceCam: true }); b.script = [() => act('happy', 1.4, { faceCam: true })]; }
 
     // ── 2) Sueño (sincronizado con la simulación: también cubre el despertar automático) ──
@@ -424,16 +438,37 @@ export function PetActor() {
       if (b.timer <= 0) {
         const n = pet.needs;
         const r = Math.random();
-        const night = isNight(Date.now(), st.save.settings);
+        const night = daylight() < 0.35;
         if (L.mode === 'swim') {
           if (n.food < 35 && r < 0.4) go(v(L.food), false, { action: 'sniff', dur: 1.5 });
           else if (r < 0.12 && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 2.5, face: 0 }); }
           else if (r < 0.25) go(v(L.bed), false, { action: 'sit', dur: rnd(2, 4) }); // se esconde entre las plantas
           else { go(randomSpot(), false); b.then = null; }
+        } else if (L.mode === 'ground' && n.food < 40 && here === 'living' && now - b.lastBowl > 35 && r < 0.6) {
+          // Tiene hambre: coge su plato, te lo enseña y piensa en comida.
+          b.lastBowl = now;
+          go(stand(L.food), false, { action: 'sniff', dur: 0.7, face: Math.PI });
+          b.script = [
+            () => { b.bowl = true; roomFx.bowlCarried = true; go(v(L.front), false, { action: 'attention', dur: 5, faceCam: true }); st.setThought('🍖'); sfx.play('voice', species); },
+            () => go(stand(L.food), false, { action: 'sit', dur: 0.4, face: Math.PI }),
+            () => { b.bowl = false; roomFx.bowlCarried = false; st.setThought(null); idle(1); },
+          ];
+        } else if (species === 'dog' && here === 'living' && !st.save.rewards.done.walk && (n.fun < 55 || pet.peeMeter > 0.6) && now - b.lastDoor > 40 && r < 0.6) {
+          // Quiere salir: rasca la puerta de la calle y piensa en el paseo.
+          b.lastDoor = now;
+          const tg = L.targets.frontdoor;
+          go(v(tg.stand), true, { action: 'paw', dur: 4.5, face: tg.face });
+          b.script = [() => { st.setThought(null); act('attention', 2, { faceCam: true }); }];
+          setTimeout(() => { if (b.action === 'paw') { st.setThought('🦮'); sfx.play('voice', species); } }, 1800);
+        } else if (species === 'dog' && now - b.lastChew > 30 && r < 0.12 + 0.25 * stageYouth) {
+          // Morder los muebles (sobre todo de cachorro).
+          b.lastChew = now;
+          const tg = here === 'bedroom' ? L.targets.chew2 : here === 'living' ? L.targets.chew : null;
+          if (tg) go(v(tg.stand), false, { action: 'chew', dur: tg.dur ?? 4, face: tg.face }); else idle(1);
         } else if ((n.food < 35 || n.water < 35) && r < 0.35) {
           if (here === 'living') go(stand(n.food < n.water ? L.food : L.water), false, { action: 'sit', dur: 3.5, faceCam: true }); else act('sit', 3);
         } else if ((n.rest < 30 || night) && r < 0.5) {
-          if (here === 'bedroom' || !L.doors) go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); else go(v(L.targets.sofa?.stand ?? L.center), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
+          if (here === 'bedroom' || !L.exits) go(v(L.bed), false, { action: 'sit', dur: rnd(5, 9) }); else go(v(L.targets.sofa?.stand ?? L.center), false, { action: 'sit', dur: rnd(5, 9) }); // se tumba en su sitio
         } else if (r < 0.34) {
           // paseo por toda la estancia, encadenando dos o tres puntos sin pararse
           go(randomSpot(), Math.random() < runny);
@@ -442,7 +477,7 @@ export function PetActor() {
         } else if (r < 0.56) {
           // visita por su cuenta un rincón: la ventana, la planta, un juguete…
           const own = here === 'living' ? toys.filter((x) => x.play !== 'stick') : [];
-          const keys = Object.keys(L.targets).filter((k) => !L.targets[k].effect && (L.targets[k].room ?? 'living') === here);
+          const keys = Object.keys(L.targets).filter((k) => { const tg = L.targets[k]; return !tg.effect && !tg.manual && (tg.room ?? 'living') === here && (!tg.only || tg.only.includes(species)); });
           if (own.length && Math.random() < 0.35) {
             const ty = own[Math.floor(Math.random() * own.length)];
             go(toyPos(ty.id).add(new THREE.Vector3(0.45, 0, 0.45)), false, { action: 'sniff', dur: rnd(2, 3.5) });
@@ -451,7 +486,7 @@ export function PetActor() {
             go(v(tg.stand), false, { action: tg.action ?? 'sniff', dur: (tg.dur ?? 3) * rnd(0.6, 1), face: tg.face });
           } else go(randomSpot(), false);
         } else if (r < 0.66 && L.mode === 'ground' && n.rest > 30 && here === 'living') { b.kicks = 1; kick(); } // juega sola con la pelota
-        else if (r < 0.76) act(species === 'cat' || species === 'parrot' ? (Math.random() < 0.6 ? 'groom' : 'sit') : 'sit', rnd(2.5, 5));
+        else if (r < 0.76) act(species === 'cat' ? (['groom', 'lick', 'sit', 'bow'] as const)[Math.floor(Math.random() * 4)] : species === 'parrot' ? (Math.random() < 0.6 ? 'groom' : 'sit') : (['sit', 'scratch', 'bow'] as const)[Math.floor(Math.random() * 3)], rnd(2.5, 5));
         else if (r < 0.76 + 0.09 * mods.approach && now - b.lastApproach > 25) { b.lastApproach = now; go(v(L.front), false, { action: 'attention', dur: 3, faceCam: true }); }
         else if (r < 0.93 && now - b.lastVocal > 28 / (mods.vocal * (breed.vocal ?? 1))) { b.lastVocal = now; sfx.play('voice', species); act('happy', 0.9, { faceCam: true }); }
         else idle(rnd(1, 2.5) * calm);
@@ -468,6 +503,15 @@ export function PetActor() {
     const g = group.current;
     g.position.copy(b.pos);
     petFocus.copy(b.pos);
+    // Escondida en el armario: no se ve; la puerta queda entreabierta y se asoma al final.
+    const hiding = b.state === 'act' && b.action === 'hide';
+    g.visible = !hiding || b.timer < 0.9;
+    roomFx.wardrobe = hiding ? (b.timer < 1.4 ? 0.7 : 0.18) : 0;
+    if (hiding && b.timer < 0.9) a.action = 'peek';
+    if (bowlRef.current) {
+      bowlRef.current.visible = b.bowl;
+      if (b.bowl) bowlRef.current.position.set(b.pos.x + Math.sin(b.heading) * 0.68 * g.scale.x, 0.42 * g.scale.x, b.pos.z + Math.cos(b.heading) * 0.68 * g.scale.x);
+    }
     if (marker.current) {
       markerT.current += dt;
       const u = Math.min(1, markerT.current / 1.4);
@@ -530,6 +574,10 @@ export function PetActor() {
         {species !== 'fish' && <mesh position={[0, 0.55, 0.1]}><sphereGeometry args={[0.75, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>}
       </group>
       <Messes species={species} room={roomId} />
+      <group ref={bowlRef} visible={false} scale={1.15}>
+        <mesh position={[0, 0.09, 0]} castShadow><cylinderGeometry args={[0.27, 0.33, 0.18, 22]} /><meshStandardMaterial color={bowlColor ?? '#D98E6A'} roughness={0.5} /></mesh>
+        <mesh position={[0, 0.181, 0]}><cylinderGeometry args={[0.23, 0.23, 0.005, 22]} /><meshStandardMaterial color="#6B4A35" /></mesh>
+      </group>
       {toys.map((ty) => {
         const p = L.toySpots[ty.play!] ?? L.center;
         return (
@@ -594,6 +642,23 @@ function Messes({ species, room }: { species: string; room: string }) {
     </>
   );
 }
+
+// ───────────── Estancias ─────────────
+const ORDER: RoomId[] = ['living', 'bedroom', 'bathroom'];
+/** Estancias que hay que cruzar para ir de una a otra (sin incluir la de partida). */
+function roomPath(from: RoomId, to: RoomId): RoomId[] {
+  const a = ORDER.indexOf(from), z = ORDER.indexOf(to), out: RoomId[] = [];
+  for (let i = a; i !== z;) { i += Math.sign(z - a); out.push(ORDER[i]); }
+  return out;
+}
+/** Puerta de `room` que lleva hacia `toward`. */
+function exitOf(L: Layout, room: RoomId, toward: RoomId): V3 {
+  const ex = L.exits! as Record<RoomId, Partial<Record<RoomId, V3>>>;
+  const nb = roomPath(room, toward)[0];
+  return ex[room][nb] ?? Object.values(ex[room])[0]!;
+}
+/** Por qué puerta entra en `room` viniendo de `from`. */
+const entryOf = (L: Layout, room: RoomId, from: RoomId) => exitOf(L, room, from);
 
 function turn(b: Brain, desired: number, rate: number, dt: number) {
   const d = ((desired - b.heading + Math.PI * 3) % TAU) - Math.PI;

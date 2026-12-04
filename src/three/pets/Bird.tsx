@@ -20,7 +20,7 @@ export function Bird({ look: lk, anim, youth }: PetModelProps) {
     const a = anim.current;
     const t = state.clock.elapsedTime;
     const k = a.reduced ? 0.35 : 1;
-    const act = a.action;
+    const act = a.action === 'lick' || a.action === 'scratch' ? 'groom' : a.action === 'paw' || a.action === 'bow' ? 'happy' : a.action === 'chew' ? 'eat' : a.action;
     let pitch = -0.12, headRx = 0, headRy = Math.sin(t * 0.7) * 0.25 * k, headRz = Math.sin(t * 0.9) * 0.08, flap = 0.08, bob = 0, puff = 1, crestUp = 0.2;
     let eyeOpen = blink(t, look.size * 3);
 

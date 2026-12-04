@@ -191,7 +191,7 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
       placed: Array.isArray(raw.room?.placed) ? raw.room.placed : [],
       lampOn: raw.room?.lampOn !== false,
       curtainClosed: !!raw.room?.curtainClosed,
-      current: raw.room?.current === 'bedroom' && activePet?.species !== 'fish' ? 'bedroom' : 'living',
+      current: (raw.room?.current === 'bedroom' || raw.room?.current === 'bathroom') && activePet?.species !== 'fish' ? raw.room.current : 'living',
     },
     settings,
     lastSimAt: Math.min(now, num(raw.lastSimAt, now)),
@@ -207,7 +207,7 @@ export function sanitizeSave(input: unknown, now: number): SaveGame {
     tutorialDone: !!raw.tutorialDone,
     messes: activePet && Array.isArray(raw.messes)
       ? raw.messes.filter((m: any) => m && typeof m.id === 'string' && (m.type === 'poop' || m.type === 'pee')).slice(0, 4)
-          .map((m: any) => ({ id: m.id, type: m.type, at: Math.min(now, num(m.at, now)), pos: Array.isArray(m.pos) && m.pos.length === 3 && m.pos.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? m.pos : null, room: m.room === 'bedroom' ? 'bedroom' : 'living' }))
+          .map((m: any) => ({ id: m.id, type: m.type, at: Math.min(now, num(m.at, now)), pos: Array.isArray(m.pos) && m.pos.length === 3 && m.pos.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? m.pos : null, room: m.room === 'bedroom' || m.room === 'bathroom' ? m.room : 'living' }))
       : [],
     consumables: raw.consumables && typeof raw.consumables === 'object' ? { ...raw.consumables } : {},
     stats: {},

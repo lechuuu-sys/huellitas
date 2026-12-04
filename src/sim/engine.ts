@@ -3,7 +3,7 @@
 
 import {
   ACTION_EFFECT, DAY, DECAY_PER_HOUR, ECONOMY, FULL_THRESHOLD, HOUR, INTENSITY_MULT, SIM,
-  STAGE_END_DAY, STAGE_MULT, TOO_TIRED_TO_PLAY, WASTE,
+  STAGE_END_DAY, STAGE_MULT, TOO_TIRED_TO_PLAY, WASTE, ACTIVE,
 } from './config';
 import type { ActionKind, CareNeed, NeedKey, Needs, Pet, SaveGame, Settings, Stage } from './types';
 
@@ -62,11 +62,12 @@ function isLow(n: Needs): boolean {
 }
 
 /** Integra un intervalo corto [t, t+dt]. */
-function step(save: SaveGame, t: number, dt: number, floors: Floors) {
+function step(save: SaveGame, t: number, dt: number, floors: Floors, active = false) {
   const pet = save.activePet!;
   const settings = save.settings;
   const h = dt / HOUR;
-  const night = isNight(t, settings);
+  // Con la app abierta siempre es de día en casa: el horario nocturno solo cuenta mientras está cerrada.
+  const night = !active && isNight(t, settings);
   const stage = stageOf(pet);
   const n = pet.needs;
   const inGrace = t < pet.graceUntil;
@@ -75,16 +76,17 @@ function step(save: SaveGame, t: number, dt: number, floors: Floors) {
 
   for (const k of CARE_NEEDS) {
     if (k === 'rest' && resting) {
-      n.rest = clamp(n.rest + (night ? SIM.nightRestPerHour : SIM.napRestPerHour) * h);
+      n.rest = clamp(n.rest + (night ? SIM.nightRestPerHour : active ? ACTIVE.napRestPerHour : SIM.napRestPerHour) * h);
       continue;
     }
     if (inGrace) continue;
-    const rate = DECAY_PER_HOUR[pet.species][k] * (STAGE_MULT[stage][k] ?? 1) * decayMult;
+    const base = active ? ACTIVE.perHour[k] * (DECAY_PER_HOUR[pet.species][k] / DECAY_PER_HOUR.dog[k]) : DECAY_PER_HOUR[pet.species][k];
+    const rate = base * (STAGE_MULT[stage][k] ?? 1) * decayMult;
     n[k] = clamp(n[k] - rate * h, Math.min(floors.need, n[k]));
   }
 
   // Caca y pis: medidores que se llenan con el tiempo (más despacio dormida) y con algo de azar.
-  const wm = (resting ? WASTE.asleepMult : 1) * h * WASTE.speciesMult[pet.species];
+  const wm = (resting ? WASTE.asleepMult : 1) * h * WASTE.speciesMult[pet.species] * (active ? ACTIVE.wasteMult : 1);
   pet.poopMeter += wm / WASTE.poopEveryH;
   if (hasPee(pet.species)) pet.peeMeter += wm / WASTE.peeEveryH;
   for (const type of ['poop', 'pee'] as const) {
@@ -133,6 +135,7 @@ export function advance(save: SaveGame, now: number): SaveGame {
   }
 
   const absence = elapsed > SIM.absenceMs;
+  const active = elapsed <= ACTIVE.gapMs;
   const simMs = absence ? Math.min(elapsed, SIM.absenceMaxSimMs) : elapsed;
   const floors: Floors = absence
     ? { need: SIM.absenceNeedFloor, health: Math.max(SIM.absenceHealthFloor, pet.needs.health - SIM.absenceHealthMaxLoss), maxMess: Math.max(save.messes.length, WASTE.maxAbsence) }
@@ -142,7 +145,7 @@ export function advance(save: SaveGame, now: number): SaveGame {
   if (absence && pet.lowSince !== null) pet.lowSince = Math.max(pet.lowSince, t);
   while (t < now) {
     const dt = Math.min(SIM.stepMs, now - t);
-    step(save, t, dt, floors);
+    step(save, t, dt, floors, active);
     t += dt;
   }
 
@@ -304,4 +307,13 @@ export function cleanMess(save: SaveGame, id: string, now: number): number | nul
 export function relievedOutside(save: SaveGame) {
   const pet = save.activePet;
   if (pet) { pet.peeMeter = -0.4; pet.poopMeter = Math.min(pet.poopMeter, 0); }
+}
+
+/** Al volver del parque: muy sucia, con hambre y con sed (y ya ha hecho sus necesidades fuera). */
+export function afterPark(save: SaveGame) {
+  const n = save.activePet?.needs;
+  if (!n) return;
+  n.hygiene = Math.min(n.hygiene, 12);
+  n.food = Math.min(n.food, 30);
+  n.water = Math.min(n.water, 25);
 }

@@ -4,7 +4,7 @@ Fecha: 3 de diciembre de 2026.
 
 ## Alcance real
 
-- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 49 de 49 superadas. `npm test`.
+- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 52 de 52 superadas. `npm test`.
 - **Pruebas funcionales en navegador emulado**: Chromium sin interfaz (Playwright) con WebGL por software, a 1180×820 (iPad apaisado), 820×1180 (vertical) y 844×390 (móvil apaisado).
 - **No se ha probado en un iPad físico ni en Safari.** Quedan sin verificar en dispositivo real: instalación desde Safari, rendimiento (FPS), audio en iOS, gestos multitáctiles (pellizco para acercar) y persistencia tras cerrar la app instalada.
 
@@ -69,6 +69,10 @@ La transición entre generaciones **no está probada porque aún no está implem
 | Paseo con gato: avanza despacio, se sienta al soltarlo, sin pis; el loro no tiene botón de paseo | ✅ |
 | Pensamiento con emoji visible con necesidades bajas | ✅ |
 | Agenda: contador de pendientes, aviso al cumplir una tarea, logro «Pequeño veterinario» con +20, agenda completa celebrada y contada; pestañas de semana y logros | ✅ |
+| Ritmo de sesión: en 30 s reales la comida baja unos 4 puntos; la app abre de día | ✅ |
+| Baño en el cuarto de baño: la mascota entra en la bañera; jabón, manguera y secador en menos gestos; higiene 30 → 80 | ✅ |
+| Armario: se esconde y se asoma; morder la mesilla; coger el plato con 🍖; rascar la puerta con 🦮 | ✅ |
+| Parque: coches sin tapar a la mascota, árbol y pis, presentación con otro perro, pelea en nube que se separa al tocarla, juegos; al volver higiene 12, comida 29, agua 24 | ✅ |
 | Caca y pis: aparecen en las cuatro especies; clic real sobre ellas las retira (pez y perro); persisten tras recargar | ✅ |
 | Varias partidas: crear una segunda mascota, volver al inicio, recargar, abrir la primera y borrar la segunda | ✅ |
 | Recargar la página conserva nombre, créditos, necesidades y sueño | ✅ |

@@ -5,19 +5,11 @@ import * as THREE from 'three';
 import type { Species } from '../sim/types';
 import { useGame } from '../store/gameStore';
 import { LAYOUT } from './layout';
-import { petFocus, petScreen, photo } from './common';
+import { daylight, petFocus, petScreen, photo } from './common';
 import { PetActor } from './PetActor';
 import { Room } from './Room';
 
-/** Permite al panel de pruebas forzar la hora visual (null = hora real). */
-export const timeOverride: { hour: number | null } = { hour: null };
-
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** 1 = pleno día, 0 = noche cerrada. */
-export function daylight(d = new Date()): number {
-  const h = timeOverride.hour ?? d.getHours() + d.getMinutes() / 60;
-  return smooth(6, 8.5, h) * (1 - smooth(18.5, 21, h));
-}
+export { daylight, timeOverride } from './common';
 
 /** Ajusta el campo de visión para que la estancia quepa también en vertical. */
 export function FitFov({ base = 30, refAspect = 1.45 }: { base?: number; refAspect?: number }) {
