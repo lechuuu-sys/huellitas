@@ -89,3 +89,9 @@ Leyenda: ✅ implementado · 🟡 implementado en versión simplificada · ⬜ p
 - El suelo es ahora una tarima generada por código (lamas, juntas y veta), sin imágenes externas.
 - El paquete JavaScript pesa 1,25 MB (348 kB comprimido); falta la carga diferida.
 - En vertical el diorama se ve pequeño.
+
+## v0.13 — Sonido y razas nuevas
+- Música de fondo suave y alegre generada en el momento (do mayor, C–G–Am–F), con interruptor propio en Ajustes.
+- Voces por especie: ladrido, maullido, silbido del loro y burbujas del pez. Suenan cuando la mascota te dice algo o piensa en algo.
+- Tono según la edad: cachorro más agudo, infante intermedio, adulto normal. Razas pequeñas (chihuahua, salchicha): siempre el mismo «yip» agudo. Bulldog: voz grave y ronca.
+- Razas nuevas: bulldog, salchicha y pez payaso (con anémona en el acuario).

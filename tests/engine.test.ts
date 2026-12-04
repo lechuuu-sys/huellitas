@@ -5,6 +5,7 @@ import {
 } from '../src/sim/engine';
 import { adopt, createNewSave, exportSave, importSave, sanitizeSave } from '../src/sim/save';
 import type { SaveGame, Species } from '../src/sim/types';
+import { getBreed } from '../src/sim/catalog';
 import { ACHIEVEMENTS, agendaFor, evaluate, weekSummary } from '../src/sim/progress';
 import { buy, equip, equippedValue, ITEMS, ownedToys, TREATS_PER_DAY, useConsumable } from '../src/sim/shop';
 
@@ -591,5 +592,26 @@ describe('ritmo de sesión', () => {
     Object.assign(s.activePet!.needs, { food: 90, water: 90, hygiene: 90 });
     afterPark(s);
     expect(s.activePet!.needs).toMatchObject({ hygiene: 12, food: 30, water: 25 });
+  });
+});
+
+describe('razas nuevas', () => {
+  it('bulldog, salchicha y pez payaso se pueden adoptar y guardar', () => {
+    for (const [sp, br] of [['dog', 'bulldog'], ['dog', 'salchicha'], ['fish', 'payaso']] as const) {
+      const s = createNewSave(T0);
+      adopt(s, { species: sp, breed: br, sex: 'm', colorIdx: 1, name: 'Nuevo', tagColor: '#D98E6A' }, T0);
+      const c = sanitizeSave(JSON.parse(JSON.stringify(s)), T0);
+      expect(c.activePet!.breed).toBe(br);
+      expect(c.activePet!.colorIdx).toBe(1);
+    }
+  });
+});
+
+describe('voces', () => {
+  it('las razas pequeñas ladran siempre igual y el bulldog con voz ronca', () => {
+    expect(getBreed('dog', 'chihuahua').voice).toBe('small');
+    expect(getBreed('dog', 'salchicha').voice).toBe('small');
+    expect(getBreed('dog', 'bulldog').voice).toBe('gruff');
+    expect(getBreed('dog', 'golden').voice).toBeUndefined();
   });
 });

@@ -169,7 +169,12 @@ export const useGame = create<GameState>((set, get) => {
     setRoom(id) { mutate((s) => { s.room.current = id; }); },
 
     thought: null,
-    setThought(e) { if (get().thought !== e) set({ thought: e }); },
+    setThought(e) {
+      if (get().thought === e) return;
+      set({ thought: e });
+      const pet = get().save.activePet;
+      if (e && pet) sfx.play('voice', pet.species);
+    },
 
     groomReq: 0,
     requestClean() {
@@ -416,6 +421,8 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     say(icon, key, ms = 4000) {
+      const pet = get().save.activePet;
+      if (pet && !pet.sleeping && !/asleep|goodnight/.test(key)) sfx.play('voice', pet.species); // ladra, maúlla… al decirte algo
       const b = { id: evId++, icon, key, until: now() + ms };
       set({ bubble: b });
       setTimeout(() => get().bubble?.id === b.id && set({ bubble: null }), ms);

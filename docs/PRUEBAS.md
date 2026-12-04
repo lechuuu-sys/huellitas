@@ -4,7 +4,7 @@ Fecha: 3 de diciembre de 2026.
 
 ## Alcance real
 
-- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 52 de 52 superadas. `npm test`.
+- **Pruebas automatizadas del motor** (Vitest, reloj simulado): 54 de 54 superadas. `npm test`.
 - **Pruebas funcionales en navegador emulado**: Chromium sin interfaz (Playwright) con WebGL por software, a 1180×820 (iPad apaisado), 820×1180 (vertical) y 844×390 (móvil apaisado).
 - **No se ha probado en un iPad físico ni en Safari.** Quedan sin verificar en dispositivo real: instalación desde Safari, rendimiento (FPS), audio en iOS, gestos multitáctiles (pellizco para acercar) y persistencia tras cerrar la app instalada.
 

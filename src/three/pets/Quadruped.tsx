@@ -70,6 +70,8 @@ function Tail({ type, c, tip }: { type: string; c: string; tip: string }) {
         </group>
       );
     }
+    case 'stub':
+      return <mesh position={[0, 0.06, -0.02]} scale={[1, 0.8, 1]} castShadow><sphereGeometry args={[0.07, 10, 8]} /><Mat c={c} /></mesh>;
     default: { // long, thin
       const r = type === 'thin' ? 0.032 : 0.055;
       return (
@@ -96,7 +98,10 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
   const phase = useRef(0);
 
   const L = 0.24 * look.legs;
-  const bw = cat ? 0.9 : 1.02;
+  const lng = look.long ?? 1, wd = look.wide ?? 1;
+  /** Cuánto se alarga el cuerpo hacia delante y hacia atrás (salchicha). */
+  const ext = 0.41 * (lng - 1);
+  const bw = (cat ? 0.9 : 1.02) * wd;
   const limb = look.points ?? look.base;
   const earC = look.ears ?? shade(look.base, cat ? -0.3 : -0.62);
   const snoutC = look.points ?? look.second;
@@ -189,7 +194,7 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
     });
   });
 
-  const legPos: [number, number][] = [[0.17 * bw, 0.2], [-0.17 * bw, 0.2], [0.17 * bw, -0.22], [-0.17 * bw, -0.22]];
+  const legPos: [number, number][] = [[0.17 * bw, 0.2 + ext * 0.85], [-0.17 * bw, 0.2 + ext * 0.85], [0.17 * bw, -0.22 - ext * 0.85], [-0.17 * bw, -0.22 - ext * 0.85]];
   const Eye = ({ s }: { s: 1 | -1 }) => (
     <group position={[0.155 * s, 0.01, 0.262]} rotation={[0, 0.18 * s, 0]}>
       {eyeC ? (
@@ -209,15 +214,16 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
   return (
     <group ref={root}>
       <group ref={body} position={[0, L + 0.27, -0.02]}>
-        <mesh scale={[bw, 0.96, 1.2]} castShadow><sphereGeometry args={[0.34, 24, 18]} /><Mat c={look.base} /></mesh>
-        <mesh position={[0, -0.07, 0.17]} scale={[bw * 0.86, 0.82, 0.9]}><sphereGeometry args={[0.28, 18, 14]} /><Mat c={look.second} /></mesh>
-        {look.mask && <mesh position={[0, 0.075, -0.03]} scale={[bw * 0.97, 0.82, 1.14]}><sphereGeometry args={[0.345, 20, 14]} /><Mat c={look.mask} /></mesh>}
-        {look.stripes && [-0.2, -0.05, 0.1].map((z) => {
-          const r = 0.342 * Math.sqrt(1 - (z / 0.41) ** 2);
+        <mesh scale={[bw, 0.96, 1.2 * lng]} castShadow><sphereGeometry args={[0.34, 24, 18]} /><Mat c={look.base} /></mesh>
+        <mesh position={[0, -0.07, 0.17 + ext]} scale={[bw * 0.86, 0.82, 0.9]}><sphereGeometry args={[0.28, 18, 14]} /><Mat c={look.second} /></mesh>
+        {look.mask && <mesh position={[0, 0.075, -0.03]} scale={[bw * 0.97, 0.82, 1.14 * lng]}><sphereGeometry args={[0.345, 20, 14]} /><Mat c={look.mask} /></mesh>}
+        {look.stripes && [-0.2, -0.05, 0.1].map((z0) => {
+          const z = z0 * lng;
+          const r = 0.342 * Math.sqrt(1 - (z / (0.41 * lng)) ** 2);
           return <mesh key={z} position={[0, 0.012, z]} scale={[bw, 0.96, 1]}><torusGeometry args={[r, 0.022, 6, 22, PI]} /><Mat c={look.stripes!} /></mesh>;
         })}
         {look.fluff && !cat && <mesh position={[0, 0.02, 0.14]} scale={[1.08, 1, 0.9]} castShadow><sphereGeometry args={[0.33, 16, 12]} /><Mat c={look.second} /></mesh>}
-        <group ref={tail} position={[0, 0.1, -0.37]}><Tail type={look.tail} c={limb} tip={look.tail === 'long' && look.mask ? look.second : limb} /></group>
+        <group ref={tail} position={[0, 0.1, -0.37 - ext]}><Tail type={look.tail} c={limb} tip={look.tail === 'long' && look.mask ? look.second : limb} /></group>
       </group>
 
       {legPos.map(([x, z], i) => (
@@ -228,14 +234,16 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
         </group>
       ))}
 
-      <group ref={head} position={[0, headY, 0.3]} scale={headScale}>
+      <group ref={head} position={[0, headY, 0.3 + ext]} scale={[headScale * Math.sqrt(wd), headScale, headScale]}>
         <mesh scale={[1.08, 0.96, 0.98]} castShadow><sphereGeometry args={[0.33, 28, 22]} /><Mat c={look.base} /></mesh>
         {look.mask && <mesh position={[0, 0.09, -0.03]} scale={[1.09, 0.75, 0.97]}><sphereGeometry args={[0.33, 20, 14]} /><Mat c={look.mask} /></mesh>}
         {look.mask && <mesh position={[0, 0.04, 0.2]} scale={[0.4, 0.9, 0.6]}><sphereGeometry args={[0.3, 14, 12]} /><Mat c={look.base} /></mesh>}
         {look.fluff && cat && <mesh position={[0, -0.08, -0.02]} scale={[1.32, 0.95, 0.75]}><sphereGeometry args={[0.33, 18, 14]} /><Mat c={look.second} /></mesh>}
         {look.fluff && !cat && <mesh position={[0, 0.27, 0]} castShadow><sphereGeometry args={[0.2, 14, 12]} /><Mat c={look.second} /></mesh>}
         {/* hocico pequeño, nariz y sonrisa */}
-        <mesh position={[0, -0.105, 0.25]} scale={[cat ? 1.0 : 1.15, 0.78, snoutZ]}><sphereGeometry args={[0.14, 18, 14]} /><Mat c={snoutC} /></mesh>
+        <mesh position={[0, look.jowls ? -0.13 : -0.105, 0.25]} scale={[cat ? 1.0 : look.jowls ? 1.6 : 1.15, look.jowls ? 0.92 : 0.78, snoutZ]}><sphereGeometry args={[0.14, 18, 14]} /><Mat c={snoutC} /></mesh>
+        {look.jowls && [1, -1].map((s) => <mesh key={s} position={[0.11 * s, -0.2, 0.26]} scale={[0.9, 1.1, 0.8]}><sphereGeometry args={[0.085, 12, 10]} /><Mat c={snoutC} /></mesh>)}
+        {look.jowls && <mesh position={[0, 0.16, 0.24]} rotation={[0.4, 0, 0]} scale={[1.6, 0.25, 0.4]}><torusGeometry args={[0.07, 0.012, 6, 14, Math.PI]} /><Mat c={shade(look.base, -0.25)} /></mesh>}
         <mesh position={[0, -0.065, noseZ]} scale={[1.3, 0.85, 0.8]}><sphereGeometry args={[cat ? 0.03 : 0.045, 12, 10]} /><Mat c={cat ? '#E98C99' : '#3A2E2B'} rough={0.3} /></mesh>
         {[1, -1].map((s) => (
           <mesh key={s} position={[0.032 * s, -0.118, noseZ - 0.012]} rotation={[0.25, 0, PI]}><torusGeometry args={[0.032, 0.008, 6, 12, PI]} /><Mat c="#3A2E2B" /></mesh>
@@ -256,12 +264,12 @@ export function Quadruped({ look: lk, anim, youth, name, tagColor, cat = false }
       {name !== undefined && (
         <group>
           {/* Collar ancho que rodea el cuello por fuera del pelo, con hebilla y la placa colgando de él */}
-          <group position={[0, L + 0.375, 0.135]} rotation={[Math.PI / 2 + 0.55, 0, 0]}>
+          <group position={[0, L + 0.375, 0.135 + ext]} rotation={[Math.PI / 2 + 0.55, 0, 0]}>
             <mesh scale={[bw * 1.02, 1, 1.7]} castShadow><torusGeometry args={[0.35, 0.045, 10, 32]} /><Mat c={tagColor!} rough={0.45} /></mesh>
             <mesh position={[0, 0.37, 0]} scale={[1, 0.6, 1.6]}><boxGeometry args={[0.11, 0.06, 0.07]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
           </group>
-          <mesh position={[0, L + 0.14, cat ? 0.47 : 0.5]}><torusGeometry args={[0.035, 0.01, 6, 12]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
-          <NameTag name={name} shape={cat ? 'fish' : 'bone'} color={tagColor!} width={0.36} position={[0, L + 0.04, cat ? 0.5 : 0.53]} rotation={[-0.15, 0, 0]} />
+          <mesh position={[0, L + 0.14, (cat ? 0.47 : 0.5) + ext]}><torusGeometry args={[0.035, 0.01, 6, 12]} /><Mat c="#E9D9A6" rough={0.3} metalness={0.5} /></mesh>
+          <NameTag name={name} shape={cat ? 'fish' : 'bone'} color={tagColor!} width={0.36} position={[0, L + 0.04, (cat ? 0.5 : 0.53) + ext]} rotation={[-0.15, 0, 0]} />
         </group>
       )}
     </group>

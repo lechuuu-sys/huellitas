@@ -13,7 +13,12 @@ export interface QuadLook {
   points?: string;     // extremidades oscuras (siamés, ragdoll)
   eye?: string;
   ear: 'floppy' | 'long' | 'pointy' | 'big' | 'round' | 'mixed' | 'tuft';
-  tail: 'long' | 'curl' | 'fluffy' | 'thin' | 'pom' | 'cat' | 'catfluffy';
+  tail: 'long' | 'curl' | 'fluffy' | 'thin' | 'pom' | 'cat' | 'catfluffy' | 'stub';
+  /** Cuerpo más ancho (bulldog) o más largo (salchicha). */
+  wide?: number;
+  long?: number;
+  /** Mofletes caídos (bulldog). */
+  jowls?: boolean;
   size: number;
   snout: number;       // longitud relativa del hocico
   legs: number;        // longitud relativa de las patas
@@ -30,6 +35,8 @@ export interface FishLook {
   kind: 'fish';
   base: string; fin: string; belly: string;
   tall: number; long: number; tailSize: number; veil?: boolean; stripes?: string; size: number;
+  /** Franjas verticales con borde oscuro (pez payaso). */
+  bands?: string;
 }
 export type Look = QuadLook | BirdLook | FishLook;
 
@@ -41,6 +48,8 @@ export interface Breed {
   energy: number;     // 0.7 tranquilo … 1.4 muy activo
   /** Cuánto se hace oír (1 = normal). */
   vocal?: number;
+  /** Voz: las razas pequeñas ladran siempre igual; el bulldog, más grave y ronco. */
+  voice?: 'small' | 'gruff';
   colors: { name: string; look: Look }[];
   /** Ruta a un modelo GLB profesional. Si existe, sustituye al modelo procedural. */
   model?: string;
@@ -70,8 +79,12 @@ export const BREEDS: Record<Species, Breed[]> = {
       colors: q({ ear: 'pointy', tail: 'curl', size: 1.05, snout: 1.05, legs: 1, eye: '#6EC1E8' }, [['Gris y blanco', W, W, { mask: '#7F8A97', ears: '#7F8A97' }], ['Negro y blanco', W, W, { mask: '#45454B', ears: '#45454B' }], ['Cobre', W, W, { mask: '#B9774A', ears: '#B9774A', eye: '#8A5A33' }]]) },
     { id: 'caniche', name: 'Caniche', trait: 'Aprende trucos enseguida', energy: 1.0,
       colors: q({ ear: 'floppy', tail: 'pom', size: 0.85, snout: 0.9, legs: 1, fluff: true }, [['Blanco', '#F7F3EC', '#FFFFFF'], ['Albaricoque', '#E8B98A', '#F3D2AE'], ['Negro', '#45403E', '#5A5350']]) },
-    { id: 'chihuahua', name: 'Chihuahua', trait: 'Pequeño y con muchísima energía: corre, juega y ladra', energy: 1.4, vocal: 2.2,
+    { id: 'chihuahua', name: 'Chihuahua', trait: 'Pequeño y con muchísima energía: corre, juega y ladra', energy: 1.4, vocal: 2.2, voice: 'small',
       colors: q({ ear: 'big', tail: 'thin', size: 0.66, snout: 0.7, legs: 0.85 }, [['Canela', '#D9A66B', '#F3DFC0'], ['Crema', '#F0DDB8', '#FBF2DC'], ['Chocolate', '#7C5236', '#D9B48A']]) },
+    { id: 'bulldog', name: 'Bulldog', trait: 'Tranquilo, cabezota y muy cariñoso; ronca al dormir', energy: 0.8, vocal: 0.8, voice: 'gruff',
+      colors: q({ ear: 'round', tail: 'stub', size: 0.98, snout: 0.35, legs: 0.62, wide: 1.28, jowls: true }, [['Leonado', '#D9A066', '#F4E3C9'], ['Blanco y canela', '#F7F1E6', '#FFFFFF', { mask: '#C98E58', ears: '#C98E58' }], ['Atigrado', '#8A6448', '#EBDCC7', { stripes: '#5A3E2C' }]]) },
+    { id: 'salchicha', name: 'Salchicha', trait: 'Cuerpo larguísimo, patas cortitas y nariz de detective', energy: 1.15, vocal: 1.7, voice: 'small',
+      colors: q({ ear: 'long', tail: 'long', size: 0.84, snout: 1.25, legs: 0.42, long: 1.55 }, [['Rojo', '#B9653A', '#D08A5C'], ['Negro y fuego', '#3E3432', '#C47C45', { ears: '#2E2624' }], ['Chocolate', '#6B4530', '#B9805A']]) },
     { id: 'mestizo', name: 'Mestizo', trait: 'Único en el mundo, como cada mestizo', energy: 1.05,
       colors: q({ ear: 'mixed', tail: 'curl', size: 0.95, snout: 0.95, legs: 0.95 }, [['Canela y blanco', '#C99562', W, { ears: '#8E5F38' }], ['Negro y fuego', '#4A423E', '#C99562', { ears: '#3A3330' }], ['Manchitas', W, W, { mask: '#B9896A', ears: '#6E5140' }]]) },
   ],
@@ -110,6 +123,8 @@ export const BREEDS: Record<Species, Breed[]> = {
       colors: f({ tall: 0.85, long: 1.1, tailSize: 1.7, veil: true, size: 0.9 }, [['Azul', '#3B6FD4', '#6C4FD0', '#5FA6E8'], ['Rojo', '#D4433B', '#A82D3A', '#EE7A5F'], ['Turquesa', '#2FB3A8', '#3B6FD4', '#7EDBC8']]) },
     { id: 'guppy', name: 'Guppy', trait: 'Pequeño y rapidísimo', energy: 1.3,
       colors: f({ tall: 0.75, long: 1.05, tailSize: 1.4, size: 0.65 }, [['Arcoíris', '#C9CED6', '#F0763D', '#E9EDF2'], ['Azul neón', '#9FB7C9', '#3C8FE0', '#DDE7EE'], ['Amarillo', '#E8DFA8', '#F2C53D', '#F7F1CF']]) },
+    { id: 'payaso', name: 'Pez payaso', trait: 'Le encanta esconderse entre las anémonas', energy: 1.05,
+      colors: f({ tall: 1.05, long: 0.95, tailSize: 1.0, size: 0.82 }, [['Naranja clásico', '#F2761E', '#F07A22', '#F59A4F', { bands: '#FFFFFF' }], ['Negro y blanco', '#2E2E33', '#2E2E33', '#46464C', { bands: '#FFFFFF' }]]) },
     { id: 'angel', name: 'Pez ángel', trait: 'Nada despacio, con mucha elegancia', energy: 0.8,
       colors: f({ tall: 1.6, long: 0.8, tailSize: 0.9, size: 1 }, [['Plateado', '#D9DEE3', '#BFC6CD', '#F1F3F5', { stripes: '#3F4349' }], ['Dorado', '#F0D58A', '#E3B95A', '#F8EBC0'], ['Mármol', '#E6E6E3', '#55555B', '#F5F5F2', { stripes: '#2F2F35' }]]) },
   ],

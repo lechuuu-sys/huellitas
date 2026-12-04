@@ -367,7 +367,7 @@ function World({ api }: { api: React.MutableRefObject<WalkApi> }) {
     A.m.hidden = B.m.hidden = true;
     fightRef.current = { a: A, b: B, t: 9 };
     setFight({ at: A.m.pos.clone().add(B.m.pos).multiplyScalar(0.5) });
-    sfx.play('voice', 'dog'); setTimeout(() => sfx.play('voice', 'dog'), 300);
+    sfx.play('voice', 'dog', { pitch: 0.85, kind: 'gruff' }); setTimeout(() => sfx.play('voice', 'dog', { pitch: 1.15, kind: 'normal' }), 800);
   };
   const split = () => {
     const f = fightRef.current;

@@ -489,7 +489,8 @@ function ParrotProps({ name, tagColor, tap, bowl, toy }: { name: string; tagColo
   );
 }
 
-function Aquarium({ name, tagColor, toy, deco }: { name: string; tagColor: string; toy?: string; deco?: string }) {
+function Aquarium({ name, tagColor, toy, deco, anemone }: { name: string; tagColor: string; toy?: string; deco?: string; anemone?: boolean }) {
+  const tentacles = useRef<THREE.Group>(null);
   const quality = useGame((s) => Math.round(Math.min(s.save.activePet!.needs.water, s.save.activePet!.needs.hygiene) / 10) / 10);
   const [w, h, d] = TANK.size;
   const [cx, cy, cz] = TANK.center;
@@ -504,6 +505,7 @@ function Aquarium({ name, tagColor, toy, deco }: { name: string; tagColor: strin
       m.scale.setScalar(0.02 + u * 0.025);
     });
     plants.current.forEach((p, i) => { if (p) p.rotation.z = Math.sin(t * 0.9 + i) * 0.09; });
+    tentacles.current?.children.forEach((c, i) => { c.rotation.z = Math.sin(t * 1.6 + i * 0.7) * 0.25; c.rotation.x = Math.cos(t * 1.3 + i) * 0.2; });
   });
   const water = useMemo(() => new THREE.Color('#8FD3F0').lerp(new THREE.Color('#A8B86A'), 1 - quality), [quality]);
   return (
@@ -524,6 +526,22 @@ function Aquarium({ name, tagColor, toy, deco }: { name: string; tagColor: strin
       <mesh position={[cx - 0.6, cy - h / 2 + 0.2, cz + 0.05]}><dodecahedronGeometry args={[0.13, 0]} /><Mat c="#BDB8AE" /></mesh>
       {/* refugio / arco para nadar a través */}
       <mesh position={[cx + 0.85, cy - h / 2 + 0.14, cz - 0.1]} rotation={[0, 0.5, 0]}><torusGeometry args={[0.3, 0.07, 10, 20, Math.PI]} /><Mat c={toy ?? '#D98E6A'} /></mesh>
+      {anemone && ( // anémona: el refugio del pez payaso
+        <group position={[cx - 1.05, cy - h / 2 + 0.13, cz - 0.2]}>
+          <mesh position={[0, 0.05, 0]}><cylinderGeometry args={[0.16, 0.22, 0.12, 14]} /><Mat c="#C9577A" /></mesh>
+          <group ref={tentacles} position={[0, 0.1, 0]}>
+            {Array.from({ length: 16 }, (_, i) => {
+              const a = (i / 16) * Math.PI * 2, r = 0.07 + (i % 3) * 0.04;
+              return (
+                <group key={i} position={[Math.cos(a) * r, 0, Math.sin(a) * r]}>
+                  <mesh position={[0, 0.16, 0]}><capsuleGeometry args={[0.025, 0.28, 4, 6]} /><Mat c={i % 2 ? '#F2A0C0' : '#E77FA8'} /></mesh>
+                  <mesh position={[0, 0.33, 0]}><sphereGeometry args={[0.035, 8, 6]} /><Mat c="#F9D3E3" /></mesh>
+                </group>
+              );
+            })}
+          </group>
+        </group>
+      )}
       {deco === 'castle' && (
         <group position={[cx + 0.15, cy - h / 2 + 0.13, cz - 0.3]} scale={0.8}>
           <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.5, 0.4, 0.3]} /><Mat c="#C9B8A0" /></mesh>
@@ -574,6 +592,7 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
   const rest = useGame((s) => equippedValue(s.save, 'rest'));
   const aqua = useGame((s) => equippedValue(s.save, 'aqua'));
   const served = useGame((s) => s.served);
+  const breedId = useGame((s) => s.save.activePet!.breed);
   const toggle = useGame((s) => s.toggleRoom);
   const flip = (key: 'lampOn' | 'curtainClosed') => (e: any) => { if (e.delta > 8) return; e.stopPropagation(); toggle(key); };
   const L = LAYOUT[species];
@@ -606,7 +625,7 @@ export function Room({ species, sky, lamp }: { species: Species; sky: React.RefO
           <group onClick={flip('lampOn')}><Lamp position={[-3.2, 0, -3.2]} light={lamp} on={room.lampOn} /></group>
           <Plant position={[3.2, 0, -3.1]} s={1.3} />
           <Plant position={[-3.2, 0, 2.6]} s={0.9} />
-          <Aquarium name={name} tagColor={tagColor} toy={toy} deco={aqua} />
+          <Aquarium name={name} tagColor={tagColor} toy={toy} deco={aqua} anemone={breedId === 'payaso'} />
         </>
       ) : cur === 'living' ? (
         <>

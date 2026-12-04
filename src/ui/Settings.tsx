@@ -75,6 +75,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
           </div>
           <Segmented label={t('settings.quality')} value={s.quality} onChange={(v) => set({ quality: v as S['quality'] })}
             options={[['auto', t('quality.auto')], ['low', t('quality.low')], ['medium', t('quality.medium')], ['high', t('quality.high')]]} />
+          <Toggle label={`🎵 ${t('settings.music')}`} value={s.music} onChange={(v) => set({ music: v })} />
           <Toggle label={`🔊 ${t('settings.sfx')}`} value={s.sfx} onChange={(v) => set({ sfx: v })} />
           <Toggle label={t('settings.motion')} value={s.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
           <Toggle label={t('settings.text')} value={s.textScale > 1} onChange={(v) => set({ textScale: v ? 1.2 : 1 })} />

@@ -122,7 +122,7 @@ export const es: Record<string, string> = {
   'settings.intensity': 'Intensidad de las necesidades', 'intensity.soft': 'Suave', 'intensity.normal': 'Normal', 'intensity.high': 'Alta',
   'settings.night': 'Horario nocturno', 'settings.night.from': 'Desde', 'settings.night.to': 'Hasta',
   'settings.quality': 'Calidad gráfica', 'quality.auto': 'Auto', 'quality.low': 'Baja', 'quality.medium': 'Media', 'quality.high': 'Alta',
-  'settings.sfx': 'Efectos de sonido', 'settings.motion': 'Movimiento reducido', 'settings.text': 'Texto grande',
+  'settings.sfx': 'Sonidos y voces', 'settings.music': 'Música de fondo', 'settings.motion': 'Movimiento reducido', 'settings.text': 'Texto grande',
   'settings.backup': 'Copia de seguridad', 'settings.export': 'Exportar partida', 'settings.import': 'Importar partida',
   'settings.copy': 'Copiar', 'settings.copied': '¡Copiado!', 'settings.paste': 'Pega aquí una copia de Huellitas…',
   'settings.load': 'Cargar esta copia', 'settings.imported': 'Partida importada', 'settings.file': 'Elegir archivo',

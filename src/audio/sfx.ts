@@ -49,24 +49,87 @@ function noise(c: Ctx, t: number, dur: number, freq: number, vol = 0.2, q = 1) {
   src.start(t);
 }
 
-const VOICE: Record<Species, (c: Ctx, t: number) => void> = {
-  dog: (c, t) => { // ladrido corto y agudo, de cachorro
-    for (const dt of [0, 0.22]) { tone(c, t + dt, 520, 300, 0.12, 'sawtooth', 0.18); noise(c, t + dt, 0.1, 900, 0.12); }
+// ───────────── Voces de los animales ─────────────
+// Sintetizadas: un oscilador con la forma de onda adecuada pasa por filtros que imitan
+// la boca del animal. El tono depende de la edad (cachorro, infante, adulto) y de la raza.
+
+export interface Voice { species: Species; pitch: number; kind: 'normal' | 'small' | 'gruff' }
+let voice: Voice = { species: 'dog', pitch: 1, kind: 'normal' };
+
+/** Un «guau»: arranque brusco, caída de tono y un golpe de aire. */
+function woof(c: Ctx, t: number, p: number, len: number, rough: number) {
+  const o = c.createOscillator(), bp = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(380 * p, t);
+  o.frequency.linearRampToValueAtTime(470 * p, t + len * 0.25);
+  o.frequency.exponentialRampToValueAtTime(230 * p, t + len);
+  bp.type = 'bandpass'; bp.frequency.setValueAtTime(900 * p, t); bp.frequency.exponentialRampToValueAtTime(520 * p, t + len); bp.Q.value = 1.6;
+  lp.type = 'lowpass'; lp.frequency.value = 2600 * p;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.5, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(bp).connect(lp).connect(g).connect(master!);
+  o.start(t); o.stop(t + len + 0.02);
+  noise(c, t, len * 0.7, 1400 * p, 0.14 + rough, 1.2);
+  if (rough > 0) noise(c, t + 0.01, len, 320 * p, rough * 1.4, 0.8); // ronquera del bulldog
+}
+
+/** Un «miau»: sube y baja el tono mientras la boca se abre (i → a → u). */
+function meow(c: Ctx, t: number, p: number, len: number) {
+  const o = c.createOscillator(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain(), mix = c.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(430 * p, t);
+  o.frequency.linearRampToValueAtTime(620 * p, t + len * 0.35);
+  o.frequency.exponentialRampToValueAtTime(360 * p, t + len);
+  f1.type = 'bandpass'; f1.Q.value = 5; f1.frequency.setValueAtTime(700, t); f1.frequency.linearRampToValueAtTime(1150, t + len * 0.4); f1.frequency.linearRampToValueAtTime(650, t + len);
+  f2.type = 'bandpass'; f2.Q.value = 6; f2.frequency.setValueAtTime(2300, t); f2.frequency.linearRampToValueAtTime(1600, t + len);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.55, t + len * 0.2);
+  g.gain.setValueAtTime(0.55, t + len * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  mix.gain.value = 0.9;
+  o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(mix).connect(master!);
+  o.start(t); o.stop(t + len + 0.02);
+}
+
+const VOICE: Record<Species, (c: Ctx, t: number, v: Voice) => void> = {
+  dog: (c, t, v) => {
+    if (v.kind === 'small') { // razas pequeñas: siempre el mismo «yip, yip» agudo
+      [0, 0.16, 0.3].forEach((dt) => woof(c, t + dt, 2.1, 0.09, 0));
+      return;
+    }
+    const len = 0.11 + 0.08 / v.pitch;
+    const rough = v.kind === 'gruff' ? 0.12 : 0;
+    woof(c, t, v.pitch, len, rough);
+    woof(c, t + len + 0.12, v.pitch * 0.97, len, rough);
   },
-  cat: (c, t) => { tone(c, t, 620, 880, 0.18, 'triangle', 0.2); tone(c, t + 0.16, 880, 520, 0.3, 'triangle', 0.2); },
-  parrot: (c, t) => { [0, 0.12, 0.26].forEach((dt, i) => tone(c, t + dt, 1800 + i * 300, 2600 - i * 200, 0.09, 'square', 0.07)); },
-  fish: (c, t) => { [0, 0.14, 0.3].forEach((dt, i) => tone(c, t + dt, 300 + i * 120, 700 + i * 150, 0.09, 'sine', 0.2)); },
+  cat: (c, t, v) => meow(c, t, v.pitch, 0.32 + 0.28 / v.pitch),
+  parrot: (c, t, v) => { [0, 0.11, 0.24].forEach((dt, i) => { tone(c, t + dt, (1700 + i * 380) * v.pitch, (2500 - i * 150) * v.pitch, 0.08, 'sine', 0.16); tone(c, t + dt, (3400 + i * 500) * v.pitch, 4200 * v.pitch, 0.05, 'triangle', 0.04); }); },
+  fish: (c, t, v) => { [0, 0.13, 0.29, 0.38].forEach((dt, i) => tone(c, t + dt, (260 + i * 110) * v.pitch, (720 + i * 160) * v.pitch, 0.07, 'sine', 0.2)); },
 };
+let lastVoice = 0;
 
 export const sfx = {
   enabled: true,
   /** Llamar desde un gesto del usuario. */
-  unlock() { const c = ensure(); if (c?.state === 'suspended') void c.resume(); },
-  play(name: string, species: Species = 'dog') {
+  unlock() {
+    const c = ensure();
+    if (c?.state === 'suspended') void c.resume().then(() => music.start());
+    else music.start();
+  },
+  /** Voz de la mascota activa (especie, edad y raza). */
+  setVoice(v: Voice) { voice = v; },
+  play(name: string, species: Species = 'dog', override?: Partial<Voice>) {
     if (!this.enabled || !ctx || ctx.state !== 'running' || document.hidden) return;
     const c = ctx, t = c.currentTime + 0.01;
     switch (name) {
-      case 'voice': case 'attention': VOICE[species](c, t); break;
+      case 'voice': case 'attention': {
+        if (c.currentTime - lastVoice < 0.7) break; // sin repetirse encima
+        lastVoice = c.currentTime;
+        const v: Voice = species === voice.species ? { ...voice, ...override } : { species, pitch: 1, kind: 'normal', ...override };
+        VOICE[species](c, t, v);
+        break;
+      }
       case 'feed': for (let i = 0; i < 4; i++) noise(c, t + 0.5 + i * 0.28, 0.09, 1400, 0.25, 2); break;
       case 'water': for (let i = 0; i < 5; i++) tone(c, t + i * 0.12, 500 + Math.random() * 300, 1100, 0.1, 'sine', 0.15); break;
       case 'clean': for (let i = 0; i < 8; i++) tone(c, t + i * 0.14, 700 + Math.random() * 900, 1500 + Math.random() * 900, 0.07, 'sine', 0.1); noise(c, t, 1.2, 3000, 0.05); break;
@@ -78,6 +141,71 @@ export const sfx = {
       case 'tap': tone(c, t, 700, 900, 0.06, 'sine', 0.12); break;
       case 'ok': tone(c, t, 587, 587, 0.1, 'triangle', 0.15); tone(c, t + 0.1, 784, 784, 0.18, 'triangle', 0.15); break;
     }
+  },
+};
+
+// ───────────── Música de fondo ─────────────
+// Suave y alegre, generada en el momento (sin archivos): acordes de do mayor (C–G–Am–F),
+// un bajo sencillo y una melodía pentatónica que varía cada vuelta. Va por su propio canal,
+// así que se puede apagar aparte de los efectos.
+
+const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
+const CHORDS = [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]]; // C, G, Am, F
+const PENTA = [72, 74, 76, 79, 81, 84];
+const EIGHTH = 60 / 92 / 2;
+
+export const music = {
+  enabled: true,
+  bus: null as GainNode | null,
+  timer: 0 as ReturnType<typeof setInterval> | 0,
+  next: 0,
+  step: 0,
+  last: 76,
+  /** Arranca si está permitida y el audio ya se ha desbloqueado con un toque. */
+  start() {
+    const c = ensure();
+    if (!c || !this.enabled || this.timer || c.state !== 'running') return;
+    if (!this.bus) { this.bus = c.createGain(); this.bus.connect(c.destination); }
+    this.bus.gain.cancelScheduledValues(c.currentTime);
+    this.bus.gain.setValueAtTime(0.0001, c.currentTime);
+    this.bus.gain.exponentialRampToValueAtTime(0.22, c.currentTime + 2.5); // entra poco a poco
+    this.next = c.currentTime + 0.1;
+    this.timer = setInterval(() => this.schedule(), 150);
+  },
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = 0;
+    if (ctx && this.bus) { this.bus.gain.cancelScheduledValues(ctx.currentTime); this.bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.3); }
+  },
+  setEnabled(on: boolean) { this.enabled = on; if (on) this.start(); else this.stop(); },
+  schedule() {
+    const c = ctx;
+    if (!c || !this.bus || document.hidden) return;
+    if (this.next < c.currentTime - 0.1) this.next = c.currentTime + 0.05; // tras una pausa, retoma sin amontonar notas
+    while (this.next < c.currentTime + 0.6) {
+      const t = this.next, i = this.step % 64, chord = CHORDS[Math.floor(i / 16)];
+      if (i % 16 === 0) chord.forEach((n) => this.note(t, NOTE(n - 12), 16 * EIGHTH, 'sine', 0.05, 0.8)); // acorde suave
+      if (i % 4 === 0) this.note(t, NOTE(chord[0] - 24), 3 * EIGHTH, 'triangle', 0.07, 0.02); // bajo
+      if (Math.random() < (i % 2 ? 0.3 : 0.55)) { // melodía que pasea por la escala
+        const near = PENTA.filter((n) => Math.abs(n - this.last) <= 5);
+        const pool = near.length ? near : PENTA;
+        const pick = Math.random() < 0.45 ? chord[Math.floor(Math.random() * 3)] + 12 : pool[Math.floor(Math.random() * pool.length)];
+        this.last = pick;
+        this.note(t, NOTE(pick), EIGHTH * 1.8, 'triangle', 0.045, 0.01);
+        if (Math.random() < 0.15) this.note(t, NOTE(pick + 12), EIGHTH * 2.5, 'sine', 0.018, 0.01); // campanita
+      }
+      this.next += EIGHTH;
+      this.step++;
+    }
+  },
+  note(t: number, f: number, dur: number, type: OscillatorType, vol: number, attack: number) {
+    const c = ctx!, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.max(0.01, attack));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.bus!);
+    o.start(t); o.stop(t + dur + 0.05);
   },
 };
 

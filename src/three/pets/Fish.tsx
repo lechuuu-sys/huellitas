@@ -37,6 +37,15 @@ export function Fish({ look: lk, anim, youth }: PetModelProps) {
     <group ref={root}>
       <mesh scale={[rx, ry, rz]} castShadow><sphereGeometry args={[R, 24, 18]} /><Mat c={look.base} rough={0.45} /></mesh>
       <mesh position={[0, -R * ry * 0.22, 0.02]} scale={[rx * 0.97, ry * 0.8, rz * 0.9]}><sphereGeometry args={[R, 18, 14]} /><Mat c={look.belly} rough={0.45} /></mesh>
+      {look.bands && [0.17, 0.0, -0.17].map((z, i) => { // tres franjas blancas con el borde negro
+        const k = R * rz, f = Math.sqrt(Math.max(0.05, 1 - (z / k) ** 2));
+        return (
+          <group key={i} position={[0, 0, z * (i === 2 ? 1.05 : 1)]}>
+            <mesh scale={[R * rx * f * 1.04, R * ry * f * 1.04, 0.5]}><torusGeometry args={[1, i === 1 ? 0.16 : 0.12, 6, 28]} /><Mat c="#1F1F24" rough={0.5} /></mesh>
+            <mesh scale={[R * rx * f * 1.06, R * ry * f * 1.06, 0.62]}><torusGeometry args={[1, i === 1 ? 0.11 : 0.08, 6, 28]} /><Mat c={look.bands!} rough={0.45} /></mesh>
+          </group>
+        );
+      })}
       {look.stripes && (angel
         ? [-0.12, 0.02, 0.15].map((z) => {
             const f = Math.sqrt(1 - (z / (R * rz)) ** 2);
